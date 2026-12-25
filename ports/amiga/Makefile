@@ -17,7 +17,10 @@ INC += -I.
 INC += -I$(TOP)
 INC += -I$(BUILD)
 
-CFLAGS += $(INC) -Wall -std=c99 -noixemul -m68020 -O2 $(COPT)
+# -fno-peephole2: GCC 6.5.0b (bebbo) can wrongly merge an adjacent clr.w + clr.l
+# into a single clr.l, leaving 2 bytes of a zeroed local uninitialized.
+# Also overrides the -Os of CSUPEROPT below. Do not remove.
+CFLAGS += $(INC) -Wall -std=c99 -noixemul -m68020 -O2 -fno-peephole2 $(COPT)
 CFLAGS += -fdata-sections -ffunction-sections
 CFLAGS += -Wno-error
 
