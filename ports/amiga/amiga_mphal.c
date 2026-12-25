@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -178,4 +179,12 @@ void mp_hal_delay_ms(mp_uint_t ms) {
 // Microsecond delay (too short to need Ctrl-C support)
 void mp_hal_delay_us(mp_uint_t us) {
     usleep(us);
+}
+
+// Override libnix's powf() (IEEESPPow() in mathieeesingtrans.library): compute in
+// double precision and round once. On machines with an FPU the precision really
+// comes from reset_fpcr() in main.c; without it this function is inexact too.
+// Kept for machines without an FPU, where reset_fpcr() does nothing.
+float powf(float x, float y) {
+    return (float)pow((double)x, (double)y);
 }

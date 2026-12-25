@@ -35,6 +35,7 @@ long __stack = 131072;
 
 // StackSwap support — if the shell didn't provide enough stack, we allocate our own.
 #include <exec/tasks.h>
+#include <exec/execbase.h>
 #define MIN_STACK_SIZE 65536
 
 static char *new_stack = NULL;
@@ -62,6 +63,19 @@ static void restore_stack(void) {
         FreeMem(new_stack, MIN_STACK_SIZE);
         new_stack = NULL;
         stack_swapped = 0;
+    }
+}
+
+// libnix opens mathieeesingbas/mathieeesingtrans at startup, which switches the
+// FPU to single precision (FPCR = 0x40) for the whole process. Even double
+// precision computations are then rounded to single (961 ** 0.5 -> 30.999998).
+// Set FPCR to 0: extended precision, round to nearest.
+static void reset_fpcr(void) {
+    // AFF_FPU40 covers the internal FPU of both the 68040 and the 68060.
+    if (SysBase->AttnFlags & (AFF_68881 | AFF_68882 | AFF_FPU40)) {
+        register ULONG d0 __asm("d0") = 0;
+        // fmove.l d0,fpcr (hand-encoded: we build for plain 68020, without FPU)
+        __asm__ volatile (".word 0xf200,0x9000" : : "r" (d0));
     }
 }
 
@@ -270,6 +284,9 @@ static void vm_init(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    // Must come before any floating point computation.
+    reset_fpcr();
+
     // Ensure we have enough stack (swap if shell didn't provide enough)
     ensure_stack();
 
