@@ -10,6 +10,10 @@
 // Compiler and REPL
 #define MICROPY_ENABLE_COMPILER         (1)
 #define MICROPY_ENABLE_GC               (1)
+// GCC aligns pointers to 2 bytes on m68k, in structs (e.g. mp_emit_common_t,
+// scope_t, mp_lexer_t) and in stack frames:
+// the GC must look at every 16-bit offset or it frees blocks still in use.
+#define MICROPY_GC_SCAN_HALFWORDS       (1)
 #define MICROPY_HELPER_REPL             (1)
 #define MICROPY_ENABLE_EXTERNAL_IMPORT  (1)
 #define MICROPY_PY_BUILTINS_INPUT       (1)
@@ -151,7 +155,15 @@ typedef long mp_off_t;
 
 #define MP_SSIZE_MAX INT32_MAX
 
+// GCC 6.5.0b (m68k) reserves (n + 2) & ~1 bytes for alloca(n). For a multiple of 4
+// this moves the stack pointer off 4-byte alignment, on every Python function call
+// (see fun_bc_call). The VM needs 4-byte alignment: it stores flags in the two low
+// bits of its stack pointers, and object pointers must have bits 1:0 == 0.
+// Requesting 4k + 2 bytes keeps SP aligned; the rounding of the result is a safety net.
 #include <alloca.h>
+#undef alloca
+#define alloca(n) \
+    ((void *)(((uintptr_t)__builtin_alloca((((size_t)(n) + 3) & ~(size_t)3) + 2) + 3) & ~(uintptr_t)3))
 
 #define MICROPY_HW_BOARD_NAME           "Amiga"
 #define MICROPY_HW_MCU_NAME             "M68020"

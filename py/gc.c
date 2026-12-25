@@ -132,7 +132,9 @@
 
 // Static functions for individual steps of the GC mark/sweep sequence
 static void gc_collect_start_common(void);
+#if !MICROPY_GC_SCAN_HALFWORDS
 static void *gc_get_ptr(void **ptrs, int i);
+#endif
 #if MICROPY_GC_SPLIT_HEAP
 static void gc_mark_subtree(mp_state_mem_area_t *area, size_t block);
 #else
@@ -466,9 +468,16 @@ void gc_collect_root(void **ptrs, size_t len) {
     #if !MICROPY_GC_SPLIT_HEAP
     mp_state_mem_area_t *area = &MP_STATE_MEM(area);
     #endif
+    #if MICROPY_GC_SCAN_HALFWORDS
+    // Pointers may be aligned to 2 bytes only: look at every 16-bit offset.
+    for (size_t i = 0; len && i < 2 * len - 1; i++) {
+        MICROPY_GC_HOOK_LOOP(i);
+        void *ptr = *(void **)((uint16_t *)ptrs + i);
+    #else
     for (size_t i = 0; i < len; i++) {
         MICROPY_GC_HOOK_LOOP(i);
         void *ptr = gc_get_ptr(ptrs, i);
+    #endif
         #if MICROPY_GC_SPLIT_HEAP
         mp_state_mem_area_t *area = gc_get_ptr_area(ptr);
         if (!area) {
@@ -521,7 +530,11 @@ static void gc_mark_subtree(size_t block)
 
         // check this block's children
         void **ptrs = (void **)PTR_FROM_BLOCK(area, block);
+        #if MICROPY_GC_SCAN_HALFWORDS
+        for (size_t i = n_blocks * BYTES_PER_BLOCK / 2 - 1; i > 0; i--, ptrs = (void **)((uint16_t *)ptrs + 1)) {
+        #else
         for (size_t i = n_blocks * BYTES_PER_BLOCK / sizeof(void *); i > 0; i--, ptrs++) {
+        #endif
             MICROPY_GC_HOOK_LOOP(i);
             void *ptr = *ptrs;
             // If this is a heap pointer that hasn't been marked, mark it and push
@@ -737,6 +750,7 @@ static void gc_sweep_free_blocks(void) {
     }
 }
 
+#if !MICROPY_GC_SCAN_HALFWORDS
 // Address sanitizer needs to know that the access to ptrs[i] must always be
 // considered OK, even if it's a load from an address that would normally be
 // prohibited (due to being undefined, in a red zone, etc).
@@ -751,6 +765,7 @@ static void *gc_get_ptr(void **ptrs, int i) {
     #endif
     return ptrs[i];
 }
+#endif
 
 void gc_info(gc_info_t *info) {
     GC_ENTER();

@@ -186,6 +186,25 @@ Demonstrates: the `amiga.asl` module, every supported keyword argument,
 cancel handling, list-valued multi-select results, path joining via
 `AddPart()` on the C side.
 
+### test_gc.py — Stress the garbage collector
+
+Non-interactive. Forces very frequent collections, including during compilation,
+and checks `with` / `raise` at various call depths. Prints `ALL OK` on success.
+Run it with the default 128 KB heap.
+
+```
+micropython samples/test_gc.py
+```
+
+### test_pow.py — Check the accuracy of float powers
+
+Non-interactive. Checks `x ** 0.5`, `math.pow()`, integer powers, decimal
+literals and `round(x, n)` against exact values. Prints `ALL OK` on success.
+
+```
+micropython samples/test_pow.py
+```
+
 ### test_smtplib_offline.py — Exercise the email package locally
 
 Standalone smoke test for the frozen `email` package — no network, no

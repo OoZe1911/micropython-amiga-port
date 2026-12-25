@@ -38,6 +38,22 @@ Compiler flags:
 `gmake` does not rebuild objects when only the flags change: run
 `gmake clean && gmake` after editing `CFLAGS`.
 
+## Testing on the Mac with vamos
+
+`vamos` (amitools) runs the Amiga binary directly on the host. It reproduces GC and
+alignment bugs, and can run the upstream tests:
+
+```
+python3.13 -m venv /tmp/vamos-venv
+/tmp/vamos-venv/bin/pip install amitools greenlet machine68k
+/tmp/vamos-venv/bin/vamos -C 68020 -m 8192 -s 256 build/micropython samples/test_gc.py
+```
+
+- Not covered: FPU behaviour (FPCR), GUI requesters, network and AmiSSL. Use WinUAE.
+- Baseline of `tests/basics` at build 244: 555 pass, 6 skipped, 10 fail. The failures
+  are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`) and 3 output-only
+  differences (`builtin_help`, `exception_chain`, `weakref_callback_exception`).
+
 ## Port Architecture
 
 ### Files
@@ -47,8 +63,8 @@ Compiler flags:
 | `Makefile` | Cross-compiled build, py.mk + extmod.mk inclusion, build number |
 | `mpconfigport.h` | MicroPython feature configuration for AmigaOS |
 | `mphalport.h` | HAL: ticks stubs, delays, time_ns, raw/cooked mode switch, MP_HAL_RETRY_SYSCALL |
-| `main.c` | Entry point, custom REPL with readline, dynamic heap via AllocMem, -c/-m options, VFS mount, curdir save/restore |
-| `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep |
+| `main.c` | Entry point, FPU precision reset, custom REPL with readline, dynamic heap via AllocMem, -c/-m options, VFS mount, curdir save/restore |
+| `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep, double-precision powf() override |
 | `modamigaos.c` | Low-level `uos` C module (listdir, getcwd, chdir, mkdir, rmdir, remove, rename, stat, system, _stat_type) |
 | `modsocket.c` | BSD socket module (socket, connect, bind, send, recv, getaddrinfo) via libsocket/bsdsocket.library |
 | `modssl.c` | SSL/TLS module via AmiSSL (wrap_socket, custom BIO with saveds callbacks) |
@@ -67,7 +83,7 @@ Compiler flags:
 | `modules/gzip.py` | Frozen gzip module: CPython-compatible compress()/decompress() |
 | `modules/smtplib.py` | Frozen SMTP client: SMTP / SMTP_SSL, STARTTLS, AUTH PLAIN/LOGIN, sendmail/send_message |
 | `modules/email/` | Frozen email package: Message, MIME{Base,Text,Multipart,Application}, Header, encoders, utils |
-| `patches/` | Patches to upstream MicroPython files (alignment, iter_buf heap alloc, VFS POSIX Latin-1) |
+| `patches/` | Patches to upstream MicroPython files (alignment, GC 16-bit scan, iter_buf heap alloc, VFS POSIX Latin-1) |
 
 ### Architecture Decisions
 
@@ -868,7 +884,8 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 - Stack: 128 KB via libnix (`long __stack = 131072`), with StackSwap fallback to 64 KB
 - Qstr: 2048-byte chunks, 2-byte length, 2-byte hash
 - GC collect: `gc_helper_collect_regs_and_stack()` via `gchelper_generic.c`
-  (setjmp-based register capture + stack scan)
+  (setjmp-based register capture + stack scan), looking at every 16-bit offset
+  (`MICROPY_GC_SCAN_HALFWORDS`)
 - Stack control: `mp_stack_ctrl_init()` + `mp_stack_set_top()` called in `vm_init()`
 - Types: `mp_int_t` = int32, `mp_uint_t` = uint32 (32-bit architecture)
 - Long integers: MPZ (arbitrary precision)
@@ -886,6 +903,25 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
   corrupted the VM stack during `CANCEL_ACTIVE_FINALLY`. Fixed via
   `socket_raise_io_error()` in modsocket.c which consumes the signal and raises
   `KeyboardInterrupt` directly.
+
+- **Inexact float powers** (`961 ** 0.5` gave 30.999998): opening
+  mathieeesingbas/mathieeesingtrans.library (done by libnix at startup) sets the FPU to
+  single precision (FPCR = 0x40) for the whole process, degrading double computations
+  too. Fixed by `reset_fpcr()` at the start of `main()`. Anything that opens these
+  libraries later would bring the problem back. `amiga_mphal.c` also overrides `powf()`
+  with double-precision `pow()`, for machines without an FPU. Test: `samples/test_pow.py`.
+
+- **Memory corruption: absurd NameError, `qstr.c:198` assertion, crashes in `with` /
+  `raise`** (FIXED): two 4-byte alignment bugs, both needing their own fix.
+  1. GCC reserves `(n + 2) & ~1` bytes for `alloca(n)`, so each Python function call
+     (`fun_bc_call`) moved the stack off 4-byte alignment. The VM keeps flags in the two
+     low bits of its stack pointers, so they got corrupted. Fixed by the `alloca()`
+     macro in `mpconfigport.h`.
+  2. GCC aligns pointers to 2 bytes in structs and stack frames, but the GC only looked
+     at 4-byte offsets and freed blocks still in use, notably when collecting during
+     compilation. Fixed by `MICROPY_GC_SCAN_HALFWORDS` (`patches/gc_scan_halfwords.patch`).
+  Never use `-malign-int`: it would change the layout of AmigaOS structures.
+  Test: `samples/test_gc.py`.
 
 ## Known Limitations
 

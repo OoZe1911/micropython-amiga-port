@@ -772,6 +772,13 @@ typedef uint64_t mp_uint_t;
 #define MICROPY_GC_SPLIT_HEAP_AUTO (0)
 #endif
 
+// Whether the GC looks for 32-bit pointers at every 16-bit offset, instead of
+// only at 32-bit aligned ones. Needed on 32-bit targets where the compiler aligns
+// pointers to 2 bytes only (e.g. m68k), otherwise live blocks can be missed.
+#ifndef MICROPY_GC_SCAN_HALFWORDS
+#define MICROPY_GC_SCAN_HALFWORDS (0)
+#endif
+
 // Hook to run code during time consuming garbage collector operations
 // *i* is the loop index variable (e.g. can be used to run every x loops)
 #ifndef MICROPY_GC_HOOK_LOOP

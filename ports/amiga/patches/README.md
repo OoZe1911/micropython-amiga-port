@@ -48,6 +48,25 @@ After any `git rebase`, `git merge`, or `git pull` that updates
 upstream MicroPython, check if `py/mpstate.h` was modified and
 reapply if the patch was lost.
 
+## gc_scan_halfwords.patch
+
+Adds the `MICROPY_GC_SCAN_HALFWORDS` option (`py/mpconfig.h`, off by default) and
+uses it in `gc_collect_root()` and `gc_mark_subtree()` (`py/gc.c`). It is enabled in
+`ports/amiga/mpconfigport.h`.
+
+### Why this patch is needed
+
+GCC aligns pointers to 2 bytes on m68k, in stack frames and in structs
+(`mp_emit_common_t`, `scope_t`, `mp_lexer_t`...). The GC only looked at 4-byte
+offsets, missed those pointers and freed blocks still in use.
+
+### How to apply
+
+```sh
+cd ../..   # from ports/amiga/ to repo root
+git apply ports/amiga/patches/gc_scan_halfwords.patch
+```
+
 ## patch_iter_buf_heap.py
 
 Python script that patches 7 files in `py/` to force heap allocation for
