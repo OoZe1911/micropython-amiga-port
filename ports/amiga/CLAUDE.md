@@ -29,7 +29,14 @@ Compiler flags:
 - `-noixemul`: uses libnix instead of ixemul.library (no POSIX emulation)
 - `-m68020`: minimum 68020 instruction set
 - `-O2`: standard optimization
+- `-fno-peephole2`: works around a GCC 6.5.0b miscompile (at `-O2` and `-Os`) that
+  can merge an adjacent `clr.w` + `clr.l` into a single `clr.l`, leaving 2 bytes of a
+  zeroed local uninitialized, with no warning. Do not remove. It also holds for the
+  files built with `CSUPEROPT = -Os`. Prebuilt libraries (libnix, etc.) are not covered.
 - `-fdata-sections -ffunction-sections` + `-Wl,--gc-sections`: dead code elimination
+
+`gmake` does not rebuild objects when only the flags change: run
+`gmake clean && gmake` after editing `CFLAGS`.
 
 ## Port Architecture
 
@@ -50,7 +57,7 @@ Compiler flags:
 | `modasl.c` | `amiga.asl` sub-package: `file_request()` wrapper around asl.library's FileRequester (open/save/multi-select/drawers-only) |
 | `modzlib.c` | Native _zlib module with CRC32 for the frozen zlib module |
 | `modtime.c` | Time implementation for AmigaOS (gmtime/localtime/time via libnix) |
-| `qstrdefsport.h` | Port-specific qstrings (empty) |
+| `qstrdefsport.h` | Port-specific qstrings: dotted sub-module names `Q(amiga.intuition)`, `Q(amiga.asl)` |
 | `manifest.py` | Frozen Python module declarations (base64, datetime, _ospath, os) |
 | `modules/datetime.py` | Patched local copy of datetime (fixed __repr__, added strftime) |
 | `modules/_ospath.py` | os.path implementation for AmigaOS path conventions |
@@ -61,7 +68,6 @@ Compiler flags:
 | `modules/smtplib.py` | Frozen SMTP client: SMTP / SMTP_SSL, STARTTLS, AUTH PLAIN/LOGIN, sendmail/send_message |
 | `modules/email/` | Frozen email package: Message, MIME{Base,Text,Multipart,Application}, Header, encoders, utils |
 | `patches/` | Patches to upstream MicroPython files (alignment, iter_buf heap alloc, VFS POSIX Latin-1) |
-| `run_tests.py` | Test runner: runs each test in a separate micropython process |
 
 ### Architecture Decisions
 
