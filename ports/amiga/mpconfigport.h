@@ -117,7 +117,11 @@
 #define MICROPY_PY_SYS_ARGV             (1)
 #define MICROPY_PY_SYS_PLATFORM         (1)
 #define MICROPY_LONGINT_IMPL            (MICROPY_LONGINT_IMPL_MPZ)
-#define MICROPY_FLOAT_IMPL              (MICROPY_FLOAT_IMPL_FLOAT)
+// Double precision, like CPython. A float object still fits in one 16-byte GC block.
+#define MICROPY_FLOAT_IMPL              (MICROPY_FLOAT_IMPL_DOUBLE)
+// Do not use the default (EXACT): it relies on long double, which hangs with this
+// toolchain's software emulation when printing 1e308.
+#define MICROPY_FLOAT_FORMAT_IMPL       (MICROPY_FLOAT_FORMAT_IMPL_APPROX)
 #define MICROPY_PY_TIME_INCLUDEFILE     "ports/amiga/modtime.c"
 #define MICROPY_PY_TIME_EXTRA_GLOBALS \
     { MP_ROM_QSTR(MP_QSTR_strftime), MP_ROM_PTR(&mp_time_strftime_obj) },

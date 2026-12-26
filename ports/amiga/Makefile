@@ -44,8 +44,14 @@ SRC_C = \
 	shared/runtime/gchelper_generic.c \
 	shared/runtime/stdout_helpers.c \
 	shared/timeutils/timeutils.c \
+	lib/libm_dbl/pow.c \
 
 SRC_QSTR += shared/readline/readline.c shared/runtime/pyexec.c main.c modamigaos.c modsocket.c modssl.c modarexx.c modintuition.c modasl.c modzlib.c
+
+# lib/libm_dbl/pow.c replaces the pow() of libnix, which calls IEEEDPPow() in
+# mathieeedoubtrans.library and is often wrong in the last digit (9 ** 0.5 gave
+# 2.9999999999999996). About 4 times slower, but int(n ** 0.5) needs it.
+$(BUILD)/lib/libm_dbl/pow.o: CFLAGS += -Wno-parentheses -Wno-unused-variable
 
 # Exclude shared/libc sources — libnix already provides libc
 SRC_EXTMOD_C := $(filter-out shared/libc/%.c,$(SRC_EXTMOD_C))

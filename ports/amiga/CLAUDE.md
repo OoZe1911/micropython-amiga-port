@@ -49,7 +49,8 @@ python3.13 -m venv /tmp/vamos-venv
 /tmp/vamos-venv/bin/vamos -C 68020 -m 8192 -s 256 build/micropython samples/test_gc.py
 ```
 
-- Not covered: FPU behaviour (FPCR), GUI requesters, network and AmiSSL. Use WinUAE.
+- Not covered: FPU behaviour (FPCR), accuracy of the AmigaOS math libraries (vamos
+  uses the host's functions), GUI requesters, network and AmiSSL. Use WinUAE.
 - Baseline of `tests/basics` at build 244: 555 pass, 6 skipped, 10 fail. The failures
   are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`) and 3 output-only
   differences (`builtin_help`, `exception_chain`, `weakref_callback_exception`).
@@ -103,7 +104,7 @@ awk 'NR==1 && !/^Short:/ {print "Short: must be the first line"}
 | `mpconfigport.h` | MicroPython feature configuration for AmigaOS |
 | `mphalport.h` | HAL: ticks stubs, delays, time_ns, raw/cooked mode switch, MP_HAL_RETRY_SYSCALL |
 | `main.c` | Entry point, FPU precision reset, custom REPL with readline, dynamic heap via AllocMem, -c/-m options, VFS mount, curdir save/restore |
-| `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep, double-precision powf() override |
+| `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep |
 | `modamigaos.c` | Low-level `uos` C module (listdir, getcwd, chdir, mkdir, rmdir, remove, rename, stat, system, _stat_type) |
 | `modsocket.c` | BSD socket module (socket, connect, bind, send, recv, getaddrinfo) via libsocket/bsdsocket.library |
 | `modssl.c` | SSL/TLS module via AmiSSL (wrap_socket, custom BIO with saveds callbacks) |
@@ -850,7 +851,7 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 - `sys`: system info, `sys.exit()`, `sys.platform`, `sys.path`, `sys.argv`,
   `sys.stdin`, `sys.stdout`, `sys.stderr` (VFS_POSIX textio streams)
 - `struct`: binary data pack/unpack
-- `math`: math functions (single-precision float)
+- `math`: math functions (double-precision float)
 - `micropython`: MicroPython introspection
 - `io`: StringIO, BytesIO
 
@@ -947,8 +948,7 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
   mathieeesingbas/mathieeesingtrans.library (done by libnix at startup) sets the FPU to
   single precision (FPCR = 0x40) for the whole process, degrading double computations
   too. Fixed by `reset_fpcr()` at the start of `main()`. Anything that opens these
-  libraries later would bring the problem back. `amiga_mphal.c` also overrides `powf()`
-  with double-precision `pow()`, for machines without an FPU. Test: `samples/test_pow.py`.
+  libraries later would bring the problem back. Test: `samples/test_pow.py`.
 
 - **Memory corruption: absurd NameError, `qstr.c:198` assertion, crashes in `with` /
   `raise`** (FIXED): two 4-byte alignment bugs, both needing their own fix.
@@ -961,6 +961,17 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
      compilation. Fixed by `MICROPY_GC_SCAN_HALFWORDS` (`patches/gc_scan_halfwords.patch`).
   Never use `-malign-int`: it would change the layout of AmigaOS structures.
   Test: `samples/test_gc.py`.
+
+- **Floats limited to 7 digits** (`16777217.0` gave `16777216.0`) (FIXED): floats now use
+  `MICROPY_FLOAT_IMPL_DOUBLE`. Keep `MICROPY_FLOAT_FORMAT_IMPL_APPROX`: the default (EXACT)
+  relies on `long double`, whose software emulation makes `repr(1e308)` hang. With APPROX,
+  the last digit of `repr()` can differ from CPython.
+
+- **`pow()` wrong in the last digit** (`9 ** 0.5` gave 2.9999999999999996, on AmigaOS
+  only) (FIXED): libnix's `pow()` calls `IEEEDPPow()` in mathieeedoubtrans.library. The
+  Makefile now builds `lib/libm_dbl/pow.c`, which replaces it. vamos uses the `pow()` of
+  the host for that library, so it cannot show this kind of bug: check math library
+  results in WinUAE. Test: `samples/test_pow.py`.
 
 ## Known Limitations
 

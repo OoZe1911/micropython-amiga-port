@@ -1,10 +1,10 @@
-# Accuracy test for float powers (reset_fpcr() in main.c, powf() in amiga_mphal.c).
+# Accuracy test for floats: double precision and powers (reset_fpcr() in main.c).
 #
 # Run under WinUAE or on real hardware:
 #     micropython samples/test_pow.py
 #
-# Every expected value is exact in single precision, or is computed with a
-# single correctly rounded division, so results are compared with ==.
+# Expected values are exact in double precision, or are computed with a single
+# correctly rounded division, so results are compared with ==.
 
 import math
 
@@ -19,6 +19,14 @@ def check(label, cases):
         print("   FAIL {} -> {} (expected {})".format(name, got, want))
     failures += len(bad)
 
+
+check("double precision",
+      [("%.10f of pi", "%.10f" % math.pi, "3.1415926536"),
+       ("16777217.0", int(16777217.0), 16777217),
+       ("2.0**53 - 1", int(2.0 ** 53 - 1), 9007199254740991),
+       ("1.0 + 2.0**-52", 1.0 + 2.0 ** -52 != 1.0, True),
+       ("0.1 + 0.2", repr(0.1 + 0.2), "0.30000000000000004"),
+       ("1e308", repr(1e308), "1e+308")])
 
 # All squares below 2**24. Only failures are stored, to fit in the default heap.
 bad = 0
