@@ -54,6 +54,45 @@ python3.13 -m venv /tmp/vamos-venv
   are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`) and 3 output-only
   differences (`builtin_help`, `exception_chain`, `weakref_callback_exception`).
 
+## Publishing on Aminet
+
+Rules: https://wiki.aminet.net/Uploading_instructions and
+https://wiki.aminet.net/The_Readme_file. Published as `dev/lang/micropython.lha`.
+
+Readme header (first lines, one field per line, then an empty line):
+
+- `Short:` mandatory, must be the first line. **40 characters maximum** (an upload was
+  rejected for this). Say what the program does; no file name, version number, target
+  platform, boasting or heavy uppercase.
+- `Uploader:` mandatory, a readable e-mail address (Aminet hides it when publishing).
+- `Type:` mandatory, the Aminet directory: `dev/lang`.
+- `Architecture:` mandatory: `m68k-amigaos >= 3.0`. Only what the binary is built for.
+- `Version:` put the version here, never in the file name. Change it for every upload.
+- `Requires:` memory, chipset, or other Aminet archives with their full path.
+- `Replaces:` full path of old files to remove. Not needed when the name is unchanged:
+  the new upload overwrites the old one.
+- `Distribution:` only `Aminet` or `NoCD`. Optional: `Author:`, `Kurz:` (German `Short:`).
+
+Readme text: lines of **78 characters maximum**, LF line endings only (no CRLF). Keep it
+in plain ASCII. Describe the changes of each version in "Release history".
+
+Files:
+
+- `micropython.lha` and `micropython.readme` are uploaded together: same base name, same
+  case, 30 characters maximum with the suffix, only letters, digits, `.`, `_` and `-`.
+- Test the archive with a UNIX LhA. No copyrighted or Workbench files, no credentials.
+- Upload by FTP to `ftp://main.aminet.net/new` (user `anonymous`, password: your e-mail
+  address). About one update per week at most.
+
+Check a readme before uploading (prints only the problems):
+
+```
+awk 'NR==1 && !/^Short:/ {print "Short: must be the first line"}
+     /^Short:/ {v=$0; sub(/^Short:[ ]*/,"",v); if (length(v)>40) print "Short: too long, " length(v)}
+     length($0)>78 {print "line " NR ": " length($0) " characters"}
+     /\r/ {print "line " NR ": CRLF"}' micropython.readme
+```
+
 ## Port Architecture
 
 ### Files
