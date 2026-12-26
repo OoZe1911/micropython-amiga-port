@@ -102,9 +102,9 @@ awk 'NR==1 && !/^Short:/ {print "Short: must be the first line"}
 |------|------|
 | `Makefile` | Cross-compiled build, py.mk + extmod.mk inclusion, build number |
 | `mpconfigport.h` | MicroPython feature configuration for AmigaOS |
-| `mphalport.h` | HAL: ticks stubs, delays, time_ns, raw/cooked mode switch, MP_HAL_RETRY_SYSCALL |
+| `mphalport.h` | HAL: ticks and delay declarations, time_ns, raw/cooked mode switch, MP_HAL_RETRY_SYSCALL |
 | `main.c` | Entry point, FPU precision reset, custom REPL with readline, dynamic heap via AllocMem, -c/-m options, VFS mount, curdir save/restore |
-| `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep |
+| `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep, ticks via the E-Clock |
 | `modamigaos.c` | Low-level `uos` C module (listdir, getcwd, chdir, mkdir, rmdir, remove, rename, stat, system, _stat_type) |
 | `modsocket.c` | BSD socket module (socket, connect, bind, send, recv, getaddrinfo) via libsocket/bsdsocket.library |
 | `modssl.c` | SSL/TLS module via AmiSSL (wrap_socket, custom BIO with saveds callbacks) |
@@ -806,7 +806,12 @@ Implemented via `modtime.c` (included by extmod/modtime.c via
 - `time.mktime(tuple)`: inverse conversion
 - `time.strftime(fmt[, t])`: format time tuple as string (%Y %m %d %H %M %S etc.)
   Implemented in C via MICROPY_PY_TIME_EXTRA_GLOBALS (not a frozen module).
-- `time.ticks_ms()` / `time.ticks_us()` / `time.ticks_cpu()`: stubs (return 0)
+- `time.ticks_ms()` / `time.ticks_us()` / `time.ticks_cpu()`: E-Clock via `ReadEClock()`
+  (about 1.4 us per tick). They wrap around: always subtract with `time.ticks_diff()`.
+  `timer.device` is opened on first use and closed by `amiga_timer_close()`, registered
+  with libnix's `ADD2EXIT()`, which runs on every way out (exception, Ctrl-C, `_exit()`,
+  crash handlers). Without the device, `DateStamp()` is used (20 ms). Test:
+  `samples/test_ticks.py`.
 
 Epoch is 1970 (`MICROPY_EPOCH_IS_1970=1`), matching libnix `time()`.
 `time.localtime()` applies timezone offset from AmigaOS `locale.library`
@@ -975,7 +980,6 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 
 ## Known Limitations
 
-- `time.ticks_ms()` is a stub (no high-resolution clock yet)
 - Ctrl-C (KeyboardInterrupt) works during execution via MICROPY_VM_HOOK_POLL
   polling SetSignal(SIGBREAKF_CTRL_C) every 64 bytecodes. time.sleep() is
   interruptible in 100ms chunks via Delay().
@@ -984,5 +988,4 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 
 ## Future Work
 
-- High-resolution clock via timer.device or ReadEClock() for ticks_ms/ticks_us
 - Add more frozen modules (collections, etc.)

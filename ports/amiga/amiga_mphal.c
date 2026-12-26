@@ -6,6 +6,14 @@
 #include <proto/exec.h>
 #include <proto/locale.h>
 #include <dos/dos.h>
+#include <devices/timer.h>
+#include <stabs.h>
+
+// timer.device is only used for ReadEClock(), so no message port is needed.
+static struct timerequest timer_req;
+static int timer_state = 0; // 0 = not tried yet, 1 = open, -1 = not available
+#define TIMER_BASE_NAME timer_req.tr_node.io_Device
+#include <inline/timer.h>
 
 // usleep() is provided by libnix but not declared under -std=c99
 extern int usleep(unsigned long);
@@ -178,4 +186,62 @@ void mp_hal_delay_ms(mp_uint_t ms) {
 // Microsecond delay (too short to need Ctrl-C support)
 void mp_hal_delay_us(mp_uint_t us) {
     usleep(us);
+}
+
+// Close timer.device. Registered in libnix's exit list, which runs whatever the way
+// out: end of script, exception, Ctrl-C, _exit(), exit(), abort(), crash handlers.
+// Not static: the exit list refers to it by symbol name.
+void amiga_timer_close(void) {
+    if (timer_state == 1) {
+        CloseDevice((struct IORequest *)&timer_req);
+    }
+    timer_state = -1;
+}
+#define asm __asm__ // ADD2EXIT() uses asm, which is not a keyword with -std=c99
+ADD2EXIT(amiga_timer_close, -20);
+#undef asm
+
+// Read the E-Clock (about 700 kHz, 1.4 us per tick) and return its frequency.
+// timer.device is opened on first use. Without it, use DateStamp() (50 Hz).
+static uint32_t read_clock(uint64_t *count) {
+    if (timer_state == 0) {
+        BYTE err = OpenDevice((CONST_STRPTR)"timer.device", UNIT_ECLOCK,
+            (struct IORequest *)&timer_req, 0);
+        timer_state = (err == 0) ? 1 : -1;
+    }
+    if (timer_state == 1) {
+        struct EClockVal ev;
+        uint32_t freq = ReadEClock(&ev);
+        *count = ((uint64_t)ev.ev_hi << 32) | ev.ev_lo;
+        return freq;
+    }
+    struct DateStamp ds;
+    DateStamp(&ds);
+    *count = ((uint64_t)ds.ds_Days * 1440 + ds.ds_Minute) * 3000 + ds.ds_Tick;
+    return TICKS_PER_SECOND;
+}
+
+// Convert to units per second. Splitting whole seconds avoids a 64-bit overflow. The
+// result wraps at 2**32, which time.ticks_diff() handles.
+static mp_uint_t read_ticks(uint32_t units) {
+    uint64_t count;
+    uint32_t freq = read_clock(&count);
+    uint32_t secs = count / freq;
+    uint32_t rem = count - (uint64_t)secs * freq;
+    return secs * units + (uint32_t)((uint64_t)rem * units / freq);
+}
+
+mp_uint_t mp_hal_ticks_ms(void) {
+    return read_ticks(1000);
+}
+
+mp_uint_t mp_hal_ticks_us(void) {
+    return read_ticks(1000000);
+}
+
+// Raw clock value, at the E-Clock frequency.
+mp_uint_t mp_hal_ticks_cpu(void) {
+    uint64_t count;
+    read_clock(&count);
+    return (mp_uint_t)count;
 }

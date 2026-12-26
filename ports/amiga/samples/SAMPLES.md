@@ -205,6 +205,15 @@ literals and `round(x, n)` against exact values. Prints `ALL OK` on success.
 micropython samples/test_pow.py
 ```
 
+### test_ticks.py — Check the high-resolution clock
+
+Non-interactive, takes about two seconds. Checks that `time.ticks_ms()` and
+`time.ticks_us()` advance, agree with `time.sleep_ms()` and with each other.
+
+```
+micropython samples/test_ticks.py
+```
+
 ### test_smtplib_offline.py — Exercise the email package locally
 
 Standalone smoke test for the frozen `email` package — no network, no

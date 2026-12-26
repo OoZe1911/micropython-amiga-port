@@ -4,9 +4,10 @@
 #include <stdint.h>
 
 // Time stubs — AmigaOS has no POSIX clock; all return 0 for now.
-static inline mp_uint_t mp_hal_ticks_ms(void) { return 0; }
-static inline mp_uint_t mp_hal_ticks_us(void) { return 0; }
-static inline mp_uint_t mp_hal_ticks_cpu(void) { return 0; }
+// Based on the E-Clock (timer.device), see amiga_mphal.c
+mp_uint_t mp_hal_ticks_ms(void);
+mp_uint_t mp_hal_ticks_us(void);
+mp_uint_t mp_hal_ticks_cpu(void);
 void mp_hal_delay_ms(mp_uint_t ms);
 void mp_hal_delay_us(mp_uint_t us);
 
