@@ -258,6 +258,7 @@ class SMTP:
             port = self.default_port
         if self.debuglevel > 0:
             print("connect:", (host, port))
+        self._starttls_host = host
         self.sock = self._get_socket(host, port)
         self.file = _LineReader(self.sock)
         code, msg = self.getreply()

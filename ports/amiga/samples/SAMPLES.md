@@ -205,6 +205,16 @@ literals and `round(x, n)` against exact values. Prints `ALL OK` on success.
 micropython samples/test_pow.py
 ```
 
+### test_ssl.py — Check the verification of TLS certificates
+
+Non-interactive, needs a network connection and AmiSSL 6. Connects to valid sites and
+to badssl.com, whose certificates are deliberately invalid, and checks that the latter
+are refused.
+
+```
+micropython -m 1024 samples/test_ssl.py
+```
+
 ### test_ticks.py — Check the high-resolution clock
 
 Non-interactive, takes about two seconds. Checks that `time.ticks_ms()` and

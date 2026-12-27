@@ -50,7 +50,12 @@ python3.13 -m venv /tmp/vamos-venv
 ```
 
 - Not covered: FPU behaviour (FPCR), accuracy of the AmigaOS math libraries (vamos
-  uses the host's functions), GUI requesters, network and AmiSSL. Use WinUAE.
+  uses the host's functions), GUI requesters. Use WinUAE.
+- Network and TLS do work: vamos relays sockets to the host and can load the real AmiSSL
+  6. Put `amisslmaster.library` and `AmiSSL/amissl_v41x.library` in a `libs` folder, and
+  `Certs` in an `ssl` folder, then (absolute paths, `--` before the binary):
+  `vamos -C 68020 -m 14000 -H disable -s 256 -V AmiSSL:/x/ssl -V mylibs:/x/libs
+  -a libs:mylibs: -- build/micropython -m 1024 samples/test_ssl.py`
 - Baseline of `tests/basics` at build 244: 555 pass, 6 skipped, 10 fail. The failures
   are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`) and 3 output-only
   differences (`builtin_help`, `exception_chain`, `weakref_callback_exception`).
@@ -637,7 +642,8 @@ that verifies UTF-8 → Latin-1 makes it to the ASL gadget labels.
 ## Module ssl (AmigaOS -- modssl.c)
 
 Native C module providing TLS via AmiSSL (AmigaOS OpenSSL wrapper). Requires
-`amisslmaster.library` and AmiSSL v4+ installed on the Amiga.
+`amisslmaster.library` and AmiSSL 6.1 or later on the Amiga (built with the 6.2 SDK;
+the public readme asks for 6.2). AmiSSL 5 has an incompatible API.
 
 ### Architecture
 
@@ -655,9 +661,23 @@ Native C module providing TLS via AmiSSL (AmigaOS OpenSSL wrapper). Requires
 
 ### Functions
 
-- `ssl.wrap_socket(sock, server_hostname=None)`: wraps a connected socket with TLS.
+- `ssl.wrap_socket(sock, server_hostname=None, cert_reqs=ssl.CERT_REQUIRED)`: wraps a
+  connected socket with TLS.
   Returns an `SSLSocket` with `send()`, `recv()`, `read()`, `write()`, `close()`.
 - SSLSocket has a `__del__` finalizer for GC cleanup.
+
+### Certificate verification
+
+- On by default: trusted authority (`AmiSSL:Certs`), dates, and host name or numeric
+  IPv4 address (`SSL_set1_dnsname()` / `SSL_set1_ipaddr()`). `server_hostname` is then
+  mandatory (`ValueError` otherwise): callers must always pass it.
+- `cert_reqs=ssl.CERT_NONE` turns it off, e.g. for a local self-signed server.
+  `urequests` and `smtplib` have no option for it: they always verify.
+- A failure raises `OSError("certificate verify failed: <reason>")`. With a wrong Amiga
+  clock, valid certificates are refused.
+- Key exchange is limited to X25519, P-256 and P-384: the post-quantum methods that
+  OpenSSL offers by default are very slow on a 68k.
+- Test: `samples/test_ssl.py` (needs the network).
 
 ### Link flags
 

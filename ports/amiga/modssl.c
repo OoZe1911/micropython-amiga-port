@@ -18,6 +18,14 @@
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 #include <openssl/bio.h>
+#include <openssl/x509_vfy.h>
+
+// Any AmiSSL 6 will do (6.1 or later). AmiSSL 5 has a different, incompatible API.
+#define AMISSL_API AMISSL_V4xx
+
+// Values of the cert_reqs argument, same as CPython
+#define CERT_NONE 0
+#define CERT_REQUIRED 2
 
 // libnix errno is a macro (*__errno). AmiSSL needs a plain 'errno' symbol.
 int amiga_errno_storage __asm("_errno");
@@ -107,17 +115,17 @@ static void ensure_amissl_init(void) {
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("Cannot open amisslmaster.library"));
     }
 
-    if (!InitAmiSSLMaster(AMISSL_CURRENT_VERSION, TRUE)) {
+    if (!InitAmiSSLMaster(AMISSL_API, FALSE)) {
         CloseLibrary(AmiSSLMasterBase);
         AmiSSLMasterBase = NULL;
-        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("InitAmiSSLMaster failed"));
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("AmiSSL 6.1 or later is required"));
     }
 
     AmiSSLBase = OpenAmiSSL();
     if (!AmiSSLBase) {
         CloseLibrary(AmiSSLMasterBase);
         AmiSSLMasterBase = NULL;
-        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("Cannot open AmiSSL"));
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("Cannot open AmiSSL (6.1 or later is required)"));
     }
 
     if (InitAmiSSL(AmiSSL_SocketBase, SocketBase,
@@ -140,7 +148,11 @@ static void ensure_amissl_init(void) {
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("Cannot create SSL context"));
     }
 
+    // Trusted root certificates: AmiSSL:Certs
     SSL_CTX_set_default_verify_paths(global_ctx);
+    SSL_CTX_set_verify(global_ctx, SSL_VERIFY_PEER, NULL);
+    // The post-quantum methods offered by default are very slow on a 68k.
+    SSL_CTX_set1_groups_list(global_ctx, "X25519:P-256:P-384");
     amissl_initialized = 1;
 }
 
@@ -274,10 +286,24 @@ static MP_DEFINE_CONST_OBJ_TYPE(
 static mp_obj_t mod_ssl_wrap_socket(size_t n_args, const mp_obj_t *pos_args, mp_map_t *kw_args) {
     static const mp_arg_t allowed_args[] = {
         { MP_QSTR_server_hostname, MP_ARG_KW_ONLY | MP_ARG_OBJ, {.u_rom_obj = MP_ROM_NONE} },
+        { MP_QSTR_cert_reqs, MP_ARG_KW_ONLY | MP_ARG_INT, {.u_int = CERT_REQUIRED} },
     };
     mp_obj_t sock = pos_args[0];
-    mp_arg_val_t args[1];
-    mp_arg_parse_all(n_args - 1, pos_args + 1, kw_args, 1, allowed_args, args);
+    mp_arg_val_t args[MP_ARRAY_SIZE(allowed_args)];
+    mp_arg_parse_all(n_args - 1, pos_args + 1, kw_args, MP_ARRAY_SIZE(allowed_args), allowed_args, args);
+
+    const char *hostname = NULL;
+    if (args[0].u_obj != mp_const_none) {
+        hostname = mp_obj_str_get_str(args[0].u_obj);
+    }
+    if (args[1].u_int != CERT_NONE && args[1].u_int != CERT_REQUIRED) {
+        mp_raise_ValueError(MP_ERROR_TEXT("invalid cert_reqs"));
+    }
+    bool verify = args[1].u_int == CERT_REQUIRED;
+    if (verify && (hostname == NULL || hostname[0] == '\0')) {
+        // Without a name, the certificate of any other site would be accepted.
+        mp_raise_ValueError(MP_ERROR_TEXT("server_hostname is required to verify the certificate"));
+    }
 
     ensure_amissl_init();
 
@@ -295,15 +321,31 @@ static mp_obj_t mod_ssl_wrap_socket(size_t n_args, const mp_obj_t *pos_args, mp_
     BIO_set_data(bio, (void *)fd);
     SSL_set_bio(ssl, bio, bio);
 
-    // Set SNI hostname if provided
-    if (args[0].u_obj != mp_const_none) {
-        const char *hostname = mp_obj_str_get_str(args[0].u_obj);
+    // The certificate must be the one of this host (name or numeric IPv4 address).
+    bool is_ip = hostname != NULL && hostname[strspn(hostname, "0123456789.")] == '\0';
+    if (!verify) {
+        SSL_set_verify(ssl, SSL_VERIFY_NONE, NULL);
+    } else if (!(is_ip ? SSL_set1_ipaddr(ssl, hostname) : SSL_set1_dnsname(ssl, hostname))) {
+        SSL_free(ssl);
+        mp_raise_ValueError(MP_ERROR_TEXT("invalid server_hostname"));
+    }
+
+    // SNI: only for names, not for IP addresses (RFC 6066)
+    if (hostname != NULL && !is_ip) {
         SSL_set_tlsext_host_name(ssl, hostname);
     }
 
+    ERR_clear_error();
     int ret = SSL_connect(ssl);
     if (ret != 1) {
+        long result = verify ? SSL_get_verify_result(ssl) : X509_V_OK;
         SSL_free(ssl);
+        if (result != X509_V_OK) {
+            bool date = result == X509_V_ERR_CERT_NOT_YET_VALID || result == X509_V_ERR_CERT_HAS_EXPIRED;
+            mp_raise_msg_varg(&mp_type_OSError, MP_ERROR_TEXT("certificate verify failed: %s%s"),
+                X509_verify_cert_error_string(result),
+                date ? " (is the Amiga clock right?)" : "");
+        }
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("SSL handshake failed"));
     }
 
@@ -320,6 +362,8 @@ static const mp_rom_map_elem_t ssl_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_ssl) },
     { MP_ROM_QSTR(MP_QSTR_wrap_socket), MP_ROM_PTR(&mod_ssl_wrap_socket_obj) },
     { MP_ROM_QSTR(MP_QSTR_SSLSocket), MP_ROM_PTR(&ssl_socket_type) },
+    { MP_ROM_QSTR(MP_QSTR_CERT_NONE), MP_ROM_INT(CERT_NONE) },
+    { MP_ROM_QSTR(MP_QSTR_CERT_REQUIRED), MP_ROM_INT(CERT_REQUIRED) },
 };
 static MP_DEFINE_CONST_DICT(ssl_module_globals, ssl_module_globals_table);
 
