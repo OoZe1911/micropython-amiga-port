@@ -5,7 +5,7 @@ from email.mime.base import MIMEBase
 
 
 def _is_ascii(s):
-    # MicroPython 1.28's str.encode("ascii") does NOT validate -- check
+    # Before MicroPython 1.29, str.encode("ascii") did not validate: check
     # codepoints directly.
     for ch in s:
         if ord(ch) > 127:

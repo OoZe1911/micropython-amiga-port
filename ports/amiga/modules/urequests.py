@@ -85,8 +85,8 @@ class Response:
     def text(self):
         try:
             return self.content.decode(self.encoding)
-        except (UnicodeError, ValueError):
-            # MicroPython only supports utf-8 decode.
+        except (UnicodeError, ValueError, LookupError):
+            # Unknown encoding, or the wrong one.
             # Replace non-ASCII bytes with '?' to make valid utf-8.
             b = self.content
             arr = bytearray(len(b))

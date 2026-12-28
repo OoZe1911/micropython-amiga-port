@@ -23,7 +23,7 @@ The binary `build/micropython` is an AmigaOS hunk executable (magic `0x000003f3`
 directly runnable on Amiga 68020+ or in an emulator.
 
 Build number auto-increments on each compilation (stored in `.build_number`).
-Banner example: `MicroPython v1.28.0 on 2026-04-10 18:00 build 42; Amiga with M68020`
+Banner example: `MicroPython v1.29.0 on 2026-12-28 18:00 build 249; Amiga with M68020`
 
 Compiler flags:
 - `-noixemul`: uses libnix instead of ixemul.library (no POSIX emulation)
@@ -59,6 +59,19 @@ python3.13 -m venv /tmp/vamos-venv
 - Baseline of `tests/basics` at build 244: 555 pass, 6 skipped, 10 fail. The failures
   are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`) and 3 output-only
   differences (`builtin_help`, `exception_chain`, `weakref_callback_exception`).
+
+## Moving to a new MicroPython version
+
+This repository has no common history with the official one: never `git pull` from it.
+Apply the difference between two official releases instead, in a branch:
+
+1. Fetch both official tags in a throwaway repository, and `git diff --binary
+   --full-index OLD NEW`, without `ports/`, `.github`, `README.md` and the submodules of
+   `lib/` (the port only uses `micropython-lib/python-stdlib/base64`).
+2. `git apply --3way --index` here, with `GIT_ALTERNATE_OBJECT_DIRECTORIES` set to the
+   objects of the throwaway repository; then `git reset` and `git add -A`.
+3. Rebuild `mpy-cross` (`gmake -C mpy-cross clean all`), then the port, from clean.
+4. Compare the results of the upstream tests with those of the previous binary.
 
 ## Publishing on Aminet
 
@@ -128,9 +141,15 @@ awk 'NR==1 && !/^Short:/ {print "Short: must be the first line"}
 | `modules/gzip.py` | Frozen gzip module: CPython-compatible compress()/decompress() |
 | `modules/smtplib.py` | Frozen SMTP client: SMTP / SMTP_SSL, STARTTLS, AUTH PLAIN/LOGIN, sendmail/send_message |
 | `modules/email/` | Frozen email package: Message, MIME{Base,Text,Multipart,Application}, Header, encoders, utils |
-| `patches/` | Patches to upstream MicroPython files (alignment, GC 16-bit scan, iter_buf heap alloc, VFS POSIX Latin-1) |
+| `patches/` | Patches to upstream MicroPython files (alignment, GC 16-bit scan, iter_buf heap alloc, VFS POSIX Latin-1, string encodings) |
 
 ### Architecture Decisions
+
+**Encoding names.** MicroPython 1.29 only accepts "utf-8", "utf8" and "ascii" in
+`encode()` and `decode()`, and raises `LookupError` otherwise. The port adds "latin-1" and
+its aliases, any case ("UTF-8"), and the "replace" and "ignore" handlers when encoding
+(`MICROPY_PY_BUILTINS_STR_LATIN1`, `patches/str_encodings.patch`,
+`samples/test_encodings.py`).
 
 **Latin-1 ↔ UTF-8 encoding.** AmigaOS uses Latin-1 (ISO-8859-1) for filenames
 and terminal output. MicroPython stores strings as UTF-8 internally. Bidirectional
@@ -780,15 +799,11 @@ modules/
   doesn't expose `time.timezone`, so this is the portable path. On AmigaOS
   the offset is supplied by `modtime.c` via `locale.library`'s `loc_GMTOffset`.
 
-### MicroPython 1.28 quirks the package works around
+### MicroPython quirks the package works around
 
-- **`str.encode("ascii")` does NOT validate** in MicroPython 1.28 — it's
-  implemented via `bytes(s, "ascii")` and silently emits the UTF-8 bytes
-  regardless of the encoding name. The classic CPython idiom
-  `try: s.encode("ascii"); except UnicodeError:` is therefore unusable.
-  All "is this ASCII?" checks in `email.utils._is_ascii`,
-  `email.header._is_ascii` and `email.mime.text._is_ascii` iterate
-  codepoints (`for ch in s: if ord(ch) > 127: return False`) instead.
+- **`str.encode("ascii")` did not validate** before MicroPython 1.29, hence the
+  `_is_ascii()` helpers of `email`, which look at the codepoints. It now raises
+  `UnicodeError`, so `smtplib` sends strings as UTF-8 and bytes unchanged.
 - **`socket.makefile()` missing** — see `_LineReader` above.
 - **`time.timezone` not guaranteed** — see `formatdate` UTC offset
   computation above.

@@ -77,7 +77,7 @@ def _quote_phrase(name):
 
 
 def _is_ascii(s):
-    # MicroPython 1.28's str.encode("ascii") does NOT validate -- it just
+    # Before MicroPython 1.29, str.encode("ascii") did not validate: it just
     # returns the UTF-8 bytes regardless. So we check codepoints directly.
     for ch in s:
         if ord(ch) > 127:

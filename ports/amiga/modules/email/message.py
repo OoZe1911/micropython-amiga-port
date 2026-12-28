@@ -240,7 +240,7 @@ class Message:
         elif self._payload is None:
             pass
         elif isinstance(self._payload, (bytes, bytearray)):
-            out.append(self._payload.decode("latin-1"))
+            out.append(self._payload.decode())
         else:
             out.append(str(self._payload))
         return "".join(out)

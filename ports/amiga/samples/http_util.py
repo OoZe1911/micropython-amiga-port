@@ -230,7 +230,7 @@ def http_request(url):
         "Connection: close\r\n"
         "\r\n"
     ) % (path, host, USER_AGENT)
-    data = req.encode("ascii")
+    data = req.encode()
     # send() may return short writes - loop until everything is out.
     sent = 0
     while sent < len(data):

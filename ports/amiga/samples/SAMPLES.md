@@ -55,6 +55,36 @@ Demonstrates: the `arexx` module (`arexx.exists()`, `arexx.Port()`, `.send()`),
 launching external programs with `os.system()` and `Run >NIL:`, polling
 patterns. Runs fine with the default heap — no `-m` needed.
 
+### arexx_IBrowse.py — Use an ARexx port, step by step
+
+Non-interactive. Sends a few commands to IBrowse, which must already be running,
+and prints the URL and title of the current page. Shows the ways to release a
+port: `close()`, the `with` statement, and the garbage collector as a safety net.
+Without IBrowse, each test is skipped.
+
+```
+micropython samples/arexx_IBrowse.py
+```
+
+Demonstrates: the `arexx` module (`arexx.exists()`, `arexx.Port()`, `.send()`
+with `result=True`, `.close()`), several commands sent through one port.
+
+### arexx_Workbench.py — Drive the Workbench via ARexx
+
+A tour of the ARexx commands of the Workbench: create, rename and delete a
+drawer in `RAM:`, open and move the window of `Work:`, invoke menus, select and
+open icons, read the Workbench version and screen name, count the open windows.
+
+```
+micropython samples/arexx_Workbench.py
+```
+
+It expects volumes named `Work:` and `Workbench`: change the names in the script
+to suit your system. It really acts on your Workbench, and the custom menu item
+that it adds at the end ("My Arexx script") is not removed.
+
+Demonstrates: the `arexx` module with the `WORKBENCH` port, `GETATTR` results.
+
 ### diff_view.py — Side-by-side colored diff viewer
 
 A WinMerge-style diff viewer that displays two text files side-by-side with
@@ -163,6 +193,29 @@ paginated interactive UI built on `input()`. Runs fine with the default
 128 KB heap; bump to `-m 256` only if a very large search result page hits
 GC pressure.
 
+### test_message.py, test_auto_request.py, test_easyrequest.py — Exercise the requesters
+
+Three interactive test scripts, one per function of the `amiga.intuition` module.
+Each case opens a real requester: click a button to go to the next one. The
+result is printed in the shell.
+
+- `test_message.py` — `message()`: one button, returns `None`
+- `test_auto_request.py` — `auto_request()`: two buttons, returns `True` for the
+  left one and `False` for the right one
+- `test_easyrequest.py` — `easy_request()`: any number of buttons, returns the
+  index of the button, from 0 at the left
+
+```
+micropython samples/test_message.py
+micropython samples/test_auto_request.py
+micropython samples/test_easyrequest.py
+```
+
+They also check custom button labels, accents, multi-line text, and that `%s` or
+`%d` in the text is shown as is. The last case of the last two scripts is about
+Ctrl-C, which Intuition does not pass on while a requester is open: click a
+button to finish.
+
 ### test_asl.py — Exercise the ASL file requester
 
 Menu-driven test harness for `amiga.asl.file_request()` covering the seven
@@ -185,6 +238,15 @@ same caveat as `amiga.intuition`).
 Demonstrates: the `amiga.asl` module, every supported keyword argument,
 cancel handling, list-valued multi-select results, path joining via
 `AddPart()` on the C side.
+
+### test_encodings.py — Check encode() and decode()
+
+Non-interactive. Checks "utf-8", "ascii" and "latin-1", their aliases and the error
+handlers.
+
+```
+micropython samples/test_encodings.py
+```
 
 ### test_gc.py — Stress the garbage collector
 

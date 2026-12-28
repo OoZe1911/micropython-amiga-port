@@ -238,7 +238,7 @@ def send_response(sock, status, status_text, body, content_type="text/html; char
     if extra_headers:
         for h in extra_headers:
             headers.append(h)
-    head = ("\r\n".join(headers) + "\r\n\r\n").encode("ascii")
+    head = ("\r\n".join(headers) + "\r\n\r\n").encode()
     send_all(sock, head)
     if not head_only:
         send_all(sock, body)
@@ -272,7 +272,7 @@ def send_file(sock, local_path, filename, head_only=False):
         "Server: MicroPython-webserver/1.0 (AmigaOS)",
     ]
     headers.extend(extra)
-    head = ("\r\n".join(headers) + "\r\n\r\n").encode("ascii")
+    head = ("\r\n".join(headers) + "\r\n\r\n").encode()
     if not send_all(sock, head):
         return
     if head_only:
@@ -317,7 +317,7 @@ def stream_listing(sock, local_path, url_segments, root_label):
         "Connection: close\r\n"
         "Server: MicroPython-webserver/1.0 (AmigaOS)\r\n"
         "\r\n"
-    ).encode("ascii")
+    ).encode()
     if not send_all(sock, head):
         return False
 
@@ -535,7 +535,7 @@ def handle_request(client, addr, mode, root, single_file_name):
                 "Connection: close\r\n"
                 "Server: MicroPython-webserver/1.0 (AmigaOS)\r\n"
                 "\r\n"
-            ).encode("ascii")
+            ).encode()
             send_all(client, head)
             return
         if not stream_listing(client, local, segments, root):

@@ -1,0 +1,132 @@
+diff --git a/py/mpconfig.h b/py/mpconfig.h
+index bd6a4200..29d3a046 100644
+--- a/py/mpconfig.h
++++ b/py/mpconfig.h
+@@ -1387,6 +1387,13 @@ typedef time_t mp_timestamp_t;
+ #define MICROPY_PY_BUILTINS_BYTES_DECODE_ERRORS (MICROPY_CONFIG_ROM_LEVEL_AT_LEAST_EXTRA_FEATURES)
+ #endif
+ 
++// Whether str/bytes conversions also accept the "latin-1" encoding, the usual aliases
++// and any case for encoding names, and the 'ignore' and 'replace' error handlers when
++// encoding. Requires MICROPY_PY_BUILTINS_STR_UNICODE_CHECK.
++#ifndef MICROPY_PY_BUILTINS_STR_LATIN1
++#define MICROPY_PY_BUILTINS_STR_LATIN1 (0)
++#endif
++
+ // Whether str.center() method provided
+ #ifndef MICROPY_PY_BUILTINS_STR_CENTER
+ #define MICROPY_PY_BUILTINS_STR_CENTER (MICROPY_CONFIG_ROM_LEVEL_AT_LEAST_EXTRA_FEATURES)
+diff --git a/py/objstr.c b/py/objstr.c
+index 449fd807..705e8bd9 100644
+--- a/py/objstr.c
++++ b/py/objstr.c
+@@ -252,12 +252,63 @@ static mp_encoding_t parse_encoding_arg(qstr encoding) {
+     if (encoding == MP_QSTR_ascii) {
+         return MP_ENCODING_ASCII;
+     }
++    #if MICROPY_PY_BUILTINS_STR_LATIN1
++    // Compare in lower case, with '_' equivalent to '-', like CPython.
++    static const struct {
++        const char *name;
++        mp_encoding_t encoding;
++    } aliases[] = {
++        { "utf-8", MP_ENCODING_UTF8 },
++        { "utf8", MP_ENCODING_UTF8 },
++        { "ascii", MP_ENCODING_ASCII },
++        { "us-ascii", MP_ENCODING_ASCII },
++        { "latin-1", MP_ENCODING_LATIN1 },
++        { "latin1", MP_ENCODING_LATIN1 },
++        { "iso-8859-1", MP_ENCODING_LATIN1 },
++        { "iso8859-1", MP_ENCODING_LATIN1 },
++    };
++    const char *name = qstr_str(encoding);
++    for (size_t i = 0; i < MP_ARRAY_SIZE(aliases); i++) {
++        const char *a = aliases[i].name;
++        const char *n = name;
++        while (*a != '\0' && *a == (*n == '_' ? '-' : (char)unichar_tolower((byte)*n))) {
++            a++;
++            n++;
++        }
++        if (*a == '\0' && *n == '\0') {
++            return aliases[i].encoding;
++        }
++    }
++    #endif
+     #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
+     mp_raise_type(&mp_type_LookupError);
+     #else
+     mp_raise_msg_varg(&mp_type_LookupError, MP_ERROR_TEXT("unknown encoding: %q"), encoding);
+     #endif
+ }
++
++#if MICROPY_PY_BUILTINS_STR_LATIN1
++// Encode a string which is not pure ASCII to one byte per character. Characters that
++// don't fit raise UnicodeError, or follow the errors argument if there is one.
++static mp_obj_t bytes_from_str_single_byte(mp_encoding_t encoding, const byte *str_data, size_t str_len, mp_obj_t errors_in) {
++    unichar limit = encoding == MP_ENCODING_LATIN1 ? 0x100 : 0x80;
++    qstr errors = errors_in == mp_const_none ? MP_QSTR_ : mp_obj_str_get_qstr(errors_in);
++    vstr_t vstr;
++    vstr_init(&vstr, str_len);
++    const byte *end = str_data + str_len;
++    for (const byte *p = str_data; p < end; p = utf8_next_char(p)) {
++        unichar c = utf8_get_char(p);
++        if (c < limit) {
++            vstr_add_byte(&vstr, c);
++        } else if (errors == MP_QSTR_replace) {
++            vstr_add_byte(&vstr, '?');
++        } else if (errors != MP_QSTR_ignore) {
++            mp_raise_msg(&mp_type_UnicodeError, NULL);
++        }
++    }
++    return mp_obj_new_bytes_from_vstr(&vstr);
++}
++#endif
+ #endif
+ 
+ mp_obj_t mp_obj_str_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw, const mp_obj_t *args) {
+@@ -300,6 +351,19 @@ mp_obj_t mp_obj_str_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_
+ 
+             #if MICROPY_PY_BUILTINS_STR_UNICODE_CHECK
+             mp_encoding_t encoding = parse_encoding_arg(mp_obj_str_get_qstr(args[1]));
++            #if MICROPY_PY_BUILTINS_STR_LATIN1
++            if (encoding == MP_ENCODING_LATIN1) {
++                if (!unicode_encoding_check(MP_ENCODING_ASCII, str_data, str_len)) {
++                    vstr_t vstr;
++                    vstr_init(&vstr, str_len + str_len / 4);
++                    for (size_t i = 0; i < str_len; i++) {
++                        vstr_add_char(&vstr, str_data[i]);
++                    }
++                    return mp_obj_new_str_type_from_vstr(type, &vstr);
++                }
++                encoding = MP_ENCODING_ASCII;
++            }
++            #endif
+             if (!unicode_encoding_check(encoding, str_data, str_len)) {
+                 #if MICROPY_PY_BUILTINS_BYTES_DECODE_ERRORS
+                 // Check if error handler is specified (3rd argument)
+@@ -375,6 +439,11 @@ static mp_obj_t bytes_make_new(const mp_obj_type_t *type_in, size_t n_args, size
+ 
+         #if MICROPY_PY_BUILTINS_STR_UNICODE_CHECK
+         mp_encoding_t encoding = parse_encoding_arg(mp_obj_str_get_qstr(args[1]));
++        #if MICROPY_PY_BUILTINS_STR_LATIN1
++        if (encoding != MP_ENCODING_UTF8 && !unicode_encoding_check(MP_ENCODING_ASCII, str_data, str_len)) {
++            return bytes_from_str_single_byte(encoding, str_data, str_len, n_args == 3 ? args[2] : mp_const_none);
++        }
++        #endif
+         if (encoding == MP_ENCODING_ASCII && !unicode_encoding_check(MP_ENCODING_ASCII, str_data, str_len)) {
+             mp_raise_msg(&mp_type_UnicodeError, NULL);
+         }
+diff --git a/py/unicode.h b/py/unicode.h
+index 7b82c466..57395e1b 100644
+--- a/py/unicode.h
++++ b/py/unicode.h
+@@ -32,6 +32,9 @@
+ typedef enum {
+     MP_ENCODING_UTF8,
+     MP_ENCODING_ASCII,
++    #if MICROPY_PY_BUILTINS_STR_LATIN1
++    MP_ENCODING_LATIN1,
++    #endif
+ } mp_encoding_t;
+ 
+ mp_uint_t utf8_ptr_to_index(const byte *s, const byte *ptr);

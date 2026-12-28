@@ -25,7 +25,7 @@ CFLAGS += -fdata-sections -ffunction-sections
 CFLAGS += -Wno-error
 
 LDFLAGS += -noixemul -m68020 -Wl,--gc-sections
-LIB += -lm -lsocket -lamisslstubs
+LIBS += -lm -lsocket -lamisslstubs
 
 CSUPEROPT = -Os
 

@@ -1,8 +1,8 @@
 diff --git a/py/mpstate.h b/py/mpstate.h
-index 325c122..b946112 100644
+index 7335309..864f166 100644
 --- a/py/mpstate.h
 +++ b/py/mpstate.h
-@@ -288,6 +288,7 @@ typedef struct _mp_state_thread_t {
+@@ -301,6 +301,7 @@ typedef struct _mp_state_thread_t {
      // Locking of the GC is done per thread.
      // See GC_LOCK_DEPTH_SHIFT for an explanation of this field.
      uint16_t gc_lock_depth;

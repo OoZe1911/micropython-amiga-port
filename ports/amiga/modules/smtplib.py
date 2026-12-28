@@ -4,7 +4,7 @@
 # SMTP and SMTP_SSL with EHLO/HELO, STARTTLS, AUTH PLAIN / AUTH LOGIN,
 # sendmail() and send_message(), context-manager support, debug tracing.
 #
-# Designed against MicroPython 1.28 limitations:
+# Designed around these MicroPython limitations:
 #   - no socket.makefile() -> internal _LineReader
 #   - no socket.create_connection() -> getaddrinfo() + socket() + connect()
 #   - no ssl.SSLContext -> ssl.wrap_socket(sock, server_hostname=...)
@@ -200,7 +200,7 @@ class SMTP:
         if self.sock is None:
             raise SMTPServerDisconnected("please run connect() first")
         if isinstance(s, str):
-            s = s.encode("ascii")
+            s = s.encode()
         self._log_send(s)
         try:
             self.sock.send(s)
@@ -399,11 +399,11 @@ class SMTP:
 
     def data(self, msg):
         # `msg` may be str or bytes. Always sent CRLF-terminated.
+        # Bytes go through latin-1, which gives back the very same bytes.
+        charset = "utf-8"
         if isinstance(msg, bytes):
-            try:
-                msg = msg.decode("utf-8")
-            except UnicodeError:
-                msg = msg.decode("latin-1")
+            charset = "latin-1"
+            msg = msg.decode(charset)
         code, repl = self.docmd("DATA")
         if code != 354:
             raise SMTPDataError(code, repl)
@@ -411,7 +411,7 @@ class SMTP:
         if not quoted.endswith(CRLF):
             quoted += CRLF
         quoted += "." + CRLF
-        self.send(quoted)
+        self.send(quoted.encode(charset))
         return self.getreply()
 
     def noop(self):

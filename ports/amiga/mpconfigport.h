@@ -131,6 +131,9 @@
 #define MICROPY_HAL_HAS_TIMEZONE        (1)
 #define MICROPY_PY_DEFLATE_COMPRESS     (1)
 
+// Latin-1 is the native character set of AmigaOS: accept it in encode() and decode().
+#define MICROPY_PY_BUILTINS_STR_LATIN1  (1)
+
 // VFS POSIX filename conversion: UTF-8 → Latin-1 for AmigaOS
 extern const char *amiga_utf8_to_latin1(const char *s, char *buf, size_t bufsize);
 #define MICROPY_VFS_POSIX_CONVERT_PATH(path, buf, sz) amiga_utf8_to_latin1(path, buf, sz)

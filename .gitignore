@@ -8,6 +8,9 @@ mpy-cross/build/
 ports/amiga/build/**
 !ports/amiga/build/micropython
 
+# Cache of tools/mpy_ld.py (new in MicroPython 1.29)
+.mpy_ld_cache-*/
+
 # Python bytecode
 __pycache__/
 *.pyc

@@ -67,6 +67,25 @@ cd ../..   # from ports/amiga/ to repo root
 git apply ports/amiga/patches/gc_scan_halfwords.patch
 ```
 
+## str_encodings.patch
+
+Adds the `MICROPY_PY_BUILTINS_STR_LATIN1` option (`py/mpconfig.h`, off by default), used
+in `py/objstr.c` and `py/unicode.h`, and enabled in `ports/amiga/mpconfigport.h`.
+
+### Why this patch is needed
+
+Since 1.29, MicroPython raises `LookupError` for any encoding other than "utf-8", "utf8"
+and "ascii". Latin-1 is the native character set of AmigaOS, and many scripts write
+"UTF-8". The patch adds Latin-1 and its aliases, ignores the case, and supports the
+"replace" and "ignore" error handlers in `str.encode()`.
+
+### How to apply
+
+```sh
+cd ../..   # from ports/amiga/ to repo root
+git apply ports/amiga/patches/str_encodings.patch
+```
+
 ## patch_iter_buf_heap.py
 
 Python script that patches 7 files in `py/` to force heap allocation for

@@ -1,5 +1,5 @@
 diff --git a/py/gc.c b/py/gc.c
-index 5fe26ef8..58d18cac 100644
+index a75d26e..5086208 100644
 --- a/py/gc.c
 +++ b/py/gc.c
 @@ -132,7 +132,9 @@
@@ -12,7 +12,7 @@ index 5fe26ef8..58d18cac 100644
  #if MICROPY_GC_SPLIT_HEAP
  static void gc_mark_subtree(mp_state_mem_area_t *area, size_t block);
  #else
-@@ -466,9 +468,16 @@ void gc_collect_root(void **ptrs, size_t len) {
+@@ -491,9 +493,16 @@ void gc_collect_root(void **ptrs, size_t len) {
      #if !MICROPY_GC_SPLIT_HEAP
      mp_state_mem_area_t *area = &MP_STATE_MEM(area);
      #endif
@@ -27,9 +27,9 @@ index 5fe26ef8..58d18cac 100644
          void *ptr = gc_get_ptr(ptrs, i);
 +    #endif
          #if MICROPY_GC_SPLIT_HEAP
-         mp_state_mem_area_t *area = gc_get_ptr_area(ptr);
+         mp_state_mem_area_t *area = gc_verify_ptr_get_area(ptr);
          if (!area) {
-@@ -521,7 +530,11 @@ static void gc_mark_subtree(size_t block)
+@@ -546,7 +555,11 @@ static void gc_mark_subtree(size_t block)
  
          // check this block's children
          void **ptrs = (void **)PTR_FROM_BLOCK(area, block);
@@ -41,7 +41,7 @@ index 5fe26ef8..58d18cac 100644
              MICROPY_GC_HOOK_LOOP(i);
              void *ptr = *ptrs;
              // If this is a heap pointer that hasn't been marked, mark it and push
-@@ -737,6 +750,7 @@ static void gc_sweep_free_blocks(void) {
+@@ -762,6 +775,7 @@ static void gc_sweep_free_blocks(void) {
      }
  }
  
@@ -49,7 +49,7 @@ index 5fe26ef8..58d18cac 100644
  // Address sanitizer needs to know that the access to ptrs[i] must always be
  // considered OK, even if it's a load from an address that would normally be
  // prohibited (due to being undefined, in a red zone, etc).
-@@ -751,6 +765,7 @@ static void *gc_get_ptr(void **ptrs, int i) {
+@@ -776,6 +790,7 @@ static void *gc_get_ptr(void **ptrs, int i) {
      #endif
      return ptrs[i];
  }
@@ -58,10 +58,10 @@ index 5fe26ef8..58d18cac 100644
  void gc_info(gc_info_t *info) {
      GC_ENTER();
 diff --git a/py/mpconfig.h b/py/mpconfig.h
-index 8d28775c..4e9682cb 100644
+index c7c1efe..bd6a420 100644
 --- a/py/mpconfig.h
 +++ b/py/mpconfig.h
-@@ -772,6 +772,13 @@ typedef uint64_t mp_uint_t;
+@@ -780,6 +780,13 @@ typedef uint64_t mp_uint_t;
  #define MICROPY_GC_SPLIT_HEAP_AUTO (0)
  #endif
  
