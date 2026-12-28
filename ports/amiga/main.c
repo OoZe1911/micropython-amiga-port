@@ -174,6 +174,7 @@ static void do_repl(void) {
                 mp_obj_t module_fun = mp_compile(&parse_tree, source_name,
                     parse_input_kind == MP_PARSE_SINGLE_INPUT);
                 mp_call_function_0(module_fun);
+                mp_handle_pending(MP_HANDLE_PENDING_CALLBACKS_AND_EXCEPTIONS); // Ctrl-C at the very end
                 nlr_pop();
             } else {
                 if (mp_obj_is_subclass_fast(
@@ -205,6 +206,7 @@ static int do_str(const char *str) {
         mp_parse_tree_t parse_tree = mp_parse(lex, MP_PARSE_FILE_INPUT);
         mp_obj_t module_fun = mp_compile(&parse_tree, source_name, false);
         mp_call_function_0(module_fun);
+        mp_handle_pending(MP_HANDLE_PENDING_CALLBACKS_AND_EXCEPTIONS); // Ctrl-C at the very end
         nlr_pop();
         return 0;
     } else {
@@ -236,6 +238,7 @@ static int do_file(const char *filename) {
             mp_obj_t module_fun = mp_make_function_from_proto_fun(
                 cm.rc, cm.context, NULL);
             mp_call_function_0(module_fun);
+            mp_handle_pending(MP_HANDLE_PENDING_CALLBACKS_AND_EXCEPTIONS); // Ctrl-C at the very end
             nlr_pop();
             return 0;
         } else {

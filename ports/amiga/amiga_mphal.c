@@ -165,8 +165,16 @@ void mp_amiga_check_signals(void) {
     }
 }
 
+void mp_amiga_raise_if_break(void) {
+    if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
+        mp_raise_type(&mp_type_KeyboardInterrupt);
+    }
+}
+
 // Interruptible delay using AmigaOS Delay() (1 tick = 20ms).
 // Sleeps in 100ms chunks, checking Ctrl-C between each.
+// KeyboardInterrupt is raised at once: if it were only scheduled, it would be lost when
+// the sleep is the last statement, or missed by a try/except around it.
 void mp_hal_delay_ms(mp_uint_t ms) {
     while (ms > 0) {
         mp_uint_t chunk = (ms > 100) ? 100 : ms;
@@ -175,16 +183,17 @@ void mp_hal_delay_ms(mp_uint_t ms) {
             Delay(ticks);
         }
         ms -= chunk;
-        ULONG sig = SetSignal(0, SIGBREAKF_CTRL_C);
-        if (sig & SIGBREAKF_CTRL_C) {
-            mp_sched_keyboard_interrupt();
-            return;
-        }
+        mp_amiga_raise_if_break();
     }
 }
 
-// Microsecond delay (too short to need Ctrl-C support)
+// Microsecond delay, also checking Ctrl-C every 100 ms.
 void mp_hal_delay_us(mp_uint_t us) {
+    while (us > 100000) {
+        usleep(100000);
+        us -= 100000;
+        mp_amiga_raise_if_break();
+    }
     usleep(us);
 }
 

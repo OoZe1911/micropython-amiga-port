@@ -50,7 +50,8 @@ python3.13 -m venv /tmp/vamos-venv
 ```
 
 - Not covered: FPU behaviour (FPCR), accuracy of the AmigaOS math libraries (vamos
-  uses the host's functions), GUI requesters. Use WinUAE.
+  uses the host's functions), GUI requesters, `time.sleep_us()` (returns at once). Use
+  WinUAE.
 - Network and TLS do work: vamos relays sockets to the host and can load the real AmiSSL
   6. Put `amisslmaster.library` and `AmiSSL/amissl_v41x.library` in a `libs` folder, and
   `Certs` in an `ssl` folder, then (absolute paths, `--` before the binary):
@@ -396,7 +397,9 @@ AmiTCP) to be running.
 ### Ctrl-C handling in blocking socket calls
 
 `socket_raise_io_error()` helper consumes SIGBREAKF_CTRL_C after any
-blocking bsdsocket call (accept, connect, send, recv, sendto, recvfrom).
+blocking bsdsocket call (accept, connect, send, recv, sendto, recvfrom, name
+resolution). `modssl.c` does the same for the TLS handshake, recv and send, with
+`mp_amiga_raise_if_break()`: call it before raising an error after any blocking call.
 If the signal is set, it raises `KeyboardInterrupt` directly instead of
 `OSError`, preventing a double-exception cascade that corrupted the VM stack.
 
@@ -836,7 +839,10 @@ Implemented via `modtime.c` (included by extmod/modtime.c via
 - `time.time_ns()`: nanoseconds since epoch (second resolution)
 - `time.gmtime([secs])` / `time.localtime([secs])`: 8-element tuple
 - `time.mktime(tuple)`: inverse conversion
-- `time.sleep(secs)` / `time.sleep_ms(ms)` / `time.sleep_us(us)`: `usleep()` libnix
+- `time.sleep(secs)` / `time.sleep_ms(ms)` / `time.sleep_us(us)`: `Delay()` and
+  libnix `usleep()`, in steps of 100 ms to check Ctrl-C. They raise `KeyboardInterrupt`
+  directly: `mp_sched_keyboard_interrupt()` only takes effect later, outside of a
+  `try/except` around the sleep, or never if it is the last statement.
 - `time.gmtime([secs])` / `time.localtime([secs])`: 8-element time tuple
 - `time.mktime(tuple)`: inverse conversion
 - `time.strftime(fmt[, t])`: format time tuple as string (%Y %m %d %H %M %S etc.)

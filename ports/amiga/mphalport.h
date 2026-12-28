@@ -11,6 +11,10 @@ mp_uint_t mp_hal_ticks_cpu(void);
 void mp_hal_delay_ms(mp_uint_t ms);
 void mp_hal_delay_us(mp_uint_t us);
 
+// Raise KeyboardInterrupt if Ctrl-C is pending, and consume it. To call after a failed
+// blocking call, before raising any other exception.
+void mp_amiga_raise_if_break(void);
+
 // time_ns() support — 20ms precision via AmigaOS DateStamp()
 #include <proto/dos.h>
 static inline uint64_t mp_hal_time_ns(void) {

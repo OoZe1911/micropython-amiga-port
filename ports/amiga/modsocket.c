@@ -5,6 +5,7 @@
 #include <errno.h>
 
 #include "py/runtime.h"
+#include "py/mphal.h"
 #include "py/stream.h"
 #include "py/mperrno.h"
 #include "py/objstr.h"
@@ -46,11 +47,17 @@ static const mp_obj_type_t socket_type;
 // signal for the VM hook to trip on.
 //
 static MP_NORETURN void socket_raise_io_error(int err) {
-    ULONG sig = SetSignal(0, SIGBREAKF_CTRL_C);
-    if (sig & SIGBREAKF_CTRL_C) {
-        mp_raise_type(&mp_type_KeyboardInterrupt);
-    }
+    mp_amiga_raise_if_break();
     mp_raise_OSError(err);
+}
+
+// Resolve a host name. This blocks too, and fails on Ctrl-C.
+static struct hostent *resolve_host(const char *host) {
+    struct hostent *he = gethostbyname(host);
+    if (he == NULL) {
+        socket_raise_io_error(MP_ENOENT);
+    }
+    return he;
 }
 
 // socket.close()
@@ -150,10 +157,7 @@ static mp_obj_t socket_connect(mp_obj_t self_in, mp_obj_t addr_in) {
     // Try as IP address first, then DNS resolve
     addr.sin_addr.s_addr = inet_addr(host);
     if (addr.sin_addr.s_addr == INADDR_NONE) {
-        struct hostent *he = gethostbyname(host);
-        if (he == NULL) {
-            mp_raise_OSError(MP_ENOENT);
-        }
+        struct hostent *he = resolve_host(host);
         memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
     }
 
@@ -210,10 +214,7 @@ static mp_obj_t socket_sendto(mp_obj_t self_in, mp_obj_t data_in, mp_obj_t addr_
     addr.sin_port = htons(port);
     addr.sin_addr.s_addr = inet_addr(host);
     if (addr.sin_addr.s_addr == INADDR_NONE) {
-        struct hostent *he = gethostbyname(host);
-        if (he == NULL) {
-            mp_raise_OSError(MP_ENOENT);
-        }
+        struct hostent *he = resolve_host(host);
         memcpy(&addr.sin_addr, he->h_addr_list[0], he->h_length);
     }
 
@@ -337,10 +338,7 @@ static mp_obj_t mod_getaddrinfo(mp_obj_t host_in, mp_obj_t port_in) {
     const char *host = mp_obj_str_get_str(host_in);
     int port = mp_obj_get_int(port_in);
 
-    struct hostent *he = gethostbyname(host);
-    if (he == NULL) {
-        mp_raise_OSError(MP_ENOENT);
-    }
+    struct hostent *he = resolve_host(host);
 
     mp_obj_t list = mp_obj_new_list(0, NULL);
     for (int i = 0; he->h_addr_list[i] != NULL; i++) {

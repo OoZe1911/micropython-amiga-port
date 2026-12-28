@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 
 #include "py/runtime.h"
+#include "py/mphal.h"
 #include "py/mperrno.h"
 #include "py/objstr.h"
 
@@ -201,6 +202,9 @@ static mp_obj_t ssl_socket_recv(mp_obj_t self_in, mp_obj_t len_in) {
     vstr_t vstr;
     vstr_init_len(&vstr, len);
     int n = SSL_read(self->ssl, vstr.buf, len);
+    if (n <= 0) {
+        mp_amiga_raise_if_break();
+    }
     if (n < 0) {
         vstr_clear(&vstr);
         mp_raise_OSError(MP_EIO);
@@ -218,6 +222,9 @@ static mp_obj_t ssl_socket_send(mp_obj_t self_in, mp_obj_t data_in) {
     mp_buffer_info_t bufinfo;
     mp_get_buffer_raise(data_in, &bufinfo, MP_BUFFER_READ);
     int n = SSL_write(self->ssl, bufinfo.buf, bufinfo.len);
+    if (n <= 0) {
+        mp_amiga_raise_if_break();
+    }
     if (n < 0) {
         mp_raise_OSError(MP_EIO);
     }
@@ -340,6 +347,7 @@ static mp_obj_t mod_ssl_wrap_socket(size_t n_args, const mp_obj_t *pos_args, mp_
     if (ret != 1) {
         long result = verify ? SSL_get_verify_result(ssl) : X509_V_OK;
         SSL_free(ssl);
+        mp_amiga_raise_if_break();
         if (result != X509_V_OK) {
             bool date = result == X509_V_ERR_CERT_NOT_YET_VALID || result == X509_V_ERR_CERT_HAS_EXPIRED;
             mp_raise_msg_varg(&mp_type_OSError, MP_ERROR_TEXT("certificate verify failed: %s%s"),
