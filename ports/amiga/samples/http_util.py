@@ -12,6 +12,7 @@
 #     format_time(),
 #     draw_progress():   helpers for the progress bar
 #   - http_request():    low-level single-shot HTTP GET (no redirect handling)
+#   - http_get_bytes():  same as http_get_text(), returns the body as bytes
 #   - http_get_text():   high-level GET, follows redirects, returns body as str
 #   - download_to_file():high-level download to disk with progress bar
 #   - wrap_text():       word-boundary text wrap (MicroPython has no textwrap)
@@ -322,7 +323,36 @@ def _follow_redirects(url, max_redirects=MAX_REDIRECTS, verbose=False):
 # High-level fetchers
 # ---------------------------------------------------------------------------
 
-def http_get_text(url, max_bytes=2000000, encoding="latin-1"):
+def _get(url, max_bytes):
+    """Fetch a URL, following redirects. Return (headers, body as bytes)."""
+    _final, status, headers, reader = _follow_redirects(url)
+    try:
+        if status != 200:
+            raise OSError("HTTP %d" % status)
+        chunks = []
+        size = 0
+        while size < max_bytes:
+            chunk = reader.read(BLOCK_SIZE)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+        return headers, b"".join(chunks)
+    finally:
+        reader.close()
+
+
+def http_get_bytes(url, max_bytes=2000000):
+    """
+    Fetch a URL and return its body as bytes.
+
+    Prefer this to http_get_text() to search a large page: find() on a long
+    str has to walk through it from the start at every call, not on bytes.
+    """
+    return _get(url, max_bytes)[1]
+
+
+def http_get_text(url, max_bytes=2000000, encoding=None):
     """
     Fetch a URL and return its body as a decoded str.
 
@@ -331,24 +361,18 @@ def http_get_text(url, max_bytes=2000000, encoding="latin-1"):
 
     max_bytes: safety cap to avoid reading unbounded data into memory.
                Default 2,000,000 (2 MB) is generous for HTML pages.
-    encoding:  defaults to latin-1 which matches the Aminet site and the
-               AmigaOS native filesystem encoding.
+    encoding:  by default, the one that the server announces, or latin-1.
     """
-    _final, status, _headers, reader = _follow_redirects(url)
-    try:
-        if status != 200:
-            raise OSError("HTTP %d" % status)
-
-        data = b""
-        while len(data) < max_bytes:
-            chunk = reader.read(BLOCK_SIZE)
-            if not chunk:
-                break
-            data += chunk
-
-        return data.decode(encoding, "replace")
-    finally:
-        reader.close()
+    headers, data = _get(url, max_bytes)
+    if encoding is None:
+        ctype = headers.get("content-type", "").lower()
+        i = ctype.find("charset=")
+        encoding = ctype[i + 8:].split(";")[0].strip(' "') if i >= 0 else "latin-1"
+        try:
+            return data.decode(encoding, "replace")
+        except LookupError:
+            encoding = "latin-1"
+    return data.decode(encoding, "replace")
 
 
 def download_to_file(url, output_path=None, show_progress=True):

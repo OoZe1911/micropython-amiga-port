@@ -163,11 +163,11 @@ hanging-indent wrapping tuned to the terminal width. Search mode is
 interactive with pagination and direct download from the result list.
 
 ```
-micropython samples/aminet_tools.py              ; today's recent uploads
-micropython samples/aminet_tools.py -2           ; uploads from 2 days ago
-micropython samples/aminet_tools.py -all         ; all 14 days, grouped
-micropython samples/aminet_tools.py "mui"        ; search for "mui"
-micropython samples/aminet_tools.py -- "-lha"    ; query starts with "-"
+micropython -m 1024 samples/aminet_tools.py              ; today's recent uploads
+micropython -m 1024 samples/aminet_tools.py -2           ; uploads from 2 days ago
+micropython -m 1024 samples/aminet_tools.py -all         ; all 14 days, grouped
+micropython -m 1024 samples/aminet_tools.py "mui"        ; search for "mui"
+micropython -m 1024 samples/aminet_tools.py -- "-lha"    ; query starts with "-"
 ```
 
 Options: `-N` (0..14) shows uploads from N days ago; `-all` dumps every day
@@ -189,9 +189,8 @@ progress bar, and `wrap_text()` used by the table renderer).
 Demonstrates: `socket` HTTP/1.1 client over `http_util`, lightweight HTML
 parsing without `re` (tag stripping, entity decoding, `<tr>`/`<td>`
 extraction), multi-column text layout with priority-based shrinking,
-paginated interactive UI built on `input()`. Runs fine with the default
-128 KB heap; bump to `-m 256` only if a very large search result page hits
-GC pressure.
+paginated interactive UI built on `input()`. A larger heap is
+required (`-m 1024`): the page of recent packages is about 250 KB.
 
 ### test_message.py, test_auto_request.py, test_easyrequest.py — Exercise the requesters
 

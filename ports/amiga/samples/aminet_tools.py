@@ -18,7 +18,8 @@
 #           full on its own screen.
 #   -h      Help
 #
-# Requires http_util.py in the same directory.
+# Requires http_util.py in the same directory, and a 1 MB heap (-m 1024):
+# the page of recent packages is about 250 KB.
 #
 # Author: written for Fabrice's MicroPython Amiga port (build 230+).
 #
@@ -221,28 +222,26 @@ def _absolute_url(url):
 
 def extract_rows(html):
     """
-    Split an HTML blob into a list of row cell-lists.
-    Each row is represented as a list of raw cell HTML strings
-    (content between <td...> and </td>).
+    Generate the rows of an HTML page, given as bytes.
+    Each row is a list of raw cell HTML strings (content between <td...>
+    and </td>).
     """
-    rows = []
     i = 0
-    n = len(html)
     while True:
-        tr_start = html.find("<tr", i)
+        tr_start = html.find(b"<tr", i)
         if tr_start < 0:
             break
-        gt = html.find(">", tr_start)
+        gt = html.find(b">", tr_start)
         if gt < 0:
             break
-        row_end = html.find("</tr>", gt + 1)
+        row_end = html.find(b"</tr>", gt + 1)
         if row_end < 0:
             break
-        row_html = html[gt + 1:row_end]
+        # Aminet pages are in UTF-8.
+        row_html = html[gt + 1:row_end].decode("utf-8", "replace")
 
         cells = []
         j = 0
-        rn = len(row_html)
         while True:
             td_start = row_html.find("<td", j)
             if td_start < 0:
@@ -257,9 +256,8 @@ def extract_rows(html):
             j = td_end + 5
 
         if cells:
-            rows.append(cells)
+            yield cells
         i = row_end + 5
-    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -371,27 +369,30 @@ def parse_search_row(cells):
 # Page parsing
 # ---------------------------------------------------------------------------
 
-def parse_recent_page(html):
+def parse_recent_page(html, wanted=None):
     """
-    Parse /recent.
+    Parse /recent (bytes), or only the group of the date `wanted`.
     Returns a list of (date, [Package]) tuples in display order
     (most recent first).
     """
-    rows = extract_rows(html)
     groups = []
     current_date = None
     current_pkgs = []
 
-    for cells in rows:
+    for cells in extract_rows(html):
         date = is_date_header(cells)
         if date:
             if current_date is not None:
                 groups.append((current_date, current_pkgs))
+                if current_date == wanted:
+                    return groups
             current_date = date
             current_pkgs = []
             continue
+        if current_date is None or (wanted and current_date != wanted):
+            continue
         pkg = parse_recent_row(cells)
-        if pkg and current_date is not None:
+        if pkg:
             current_pkgs.append(pkg)
 
     if current_date is not None:
@@ -401,37 +402,17 @@ def parse_recent_page(html):
 
 def extract_total_count(html):
     """Look for 'Found N matching packages' and return N, or None."""
-    marker = "Found "
+    marker = b"Found "
     i = html.find(marker)
     if i < 0:
         return None
     j = i + len(marker)
     k = j
-    while k < len(html) and html[k].isdigit():
+    while k < len(html) and html[k:k + 1].isdigit():
         k += 1
     if k > j:
-        return _parse_int(html[j:k])
+        return _parse_int(html[j:k].decode())
     return None
-
-
-def find_nav_link(html, label):
-    """
-    Look for an <a href="...">label</a> in html and return the href or None.
-    Kept for potential future use; Aminet pagination uses page numbers
-    rather than text labels, see _find_page_links below.
-    """
-    needle = ">" + label + "<"
-    idx = html.find(needle)
-    if idx < 0:
-        return None
-    a_start = html.rfind('href="', 0, idx)
-    if a_start < 0:
-        return None
-    start = a_start + 6
-    end = html.find('"', start)
-    if end < 0:
-        return None
-    return decode_entities(html[start:end])
 
 
 def _find_page_links(html):
@@ -447,15 +428,15 @@ def _find_page_links(html):
     i = 0
     n = len(html)
     while True:
-        j = html.find('href="', i)
+        j = html.find(b'href="', i)
         if j < 0:
             break
         start = j + 6
-        end = html.find('"', start)
+        end = html.find(b'"', start)
         if end < 0:
             break
         i = end + 1
-        raw = html[start:end]
+        raw = html[start:end].decode("utf-8", "replace")
         url = decode_entities(raw)
         # Need both "page=" and (optionally) "search" to filter out unrelated
         # links. We accept any URL that has page= as a query param though,
@@ -764,14 +745,20 @@ def date_offset_str(offset_days):
 # Commands
 # ---------------------------------------------------------------------------
 
+def print_fetch_error(what, e):
+    print("Error fetching %s: %s" % (what, e))
+    if isinstance(e, MemoryError):
+        print("Try a larger heap: micropython -m 1024 aminet_tools.py")
+
+
 def cmd_recent_day(offset, width):
     target = date_offset_str(offset)
     try:
-        html = http_util.http_get_text(RECENT_URL)
+        html = http_util.http_get_bytes(RECENT_URL)
     except Exception as e:
-        print("Error fetching %s: %s" % (RECENT_URL, e))
+        print_fetch_error(RECENT_URL, e)
         return
-    groups = parse_recent_page(html)
+    groups = parse_recent_page(html, target)
     for date, pkgs in groups:
         if date == target:
             if not pkgs:
@@ -785,9 +772,9 @@ def cmd_recent_day(offset, width):
 
 def cmd_recent_all(width):
     try:
-        html = http_util.http_get_text(RECENT_URL)
+        html = http_util.http_get_bytes(RECENT_URL)
     except Exception as e:
-        print("Error fetching %s: %s" % (RECENT_URL, e))
+        print_fetch_error(RECENT_URL, e)
         return
     groups = parse_recent_page(html)
     if not groups:
@@ -833,9 +820,9 @@ def cmd_search(query, width, screen_lines):
     while True:
         if needs_fetch:
             try:
-                html = http_util.http_get_text(url)
+                html = http_util.http_get_bytes(url)
             except Exception as e:
-                print("Error fetching search: %s" % e)
+                print_fetch_error("search", e)
                 return
             current_aminet_page = _get_page_from_url(url)
             packages, next_url, prev_url_from_aminet, total = (

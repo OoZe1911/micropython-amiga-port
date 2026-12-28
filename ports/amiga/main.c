@@ -253,7 +253,7 @@ static int do_file(const char *filename) {
 static void vm_init(int argc, char **argv) {
     if (heap == NULL) {
         unsigned long avail = (unsigned long)AvailMem(MEMF_ANY);
-        if (heap_size > avail * 80 / 100) {
+        if (heap_size > avail / 100 * 80) { // this order: avail * 80 overflows above 53 MB
             printf("Warning: requesting %luKB but only %luKB available\n",
                    heap_size / 1024, avail / 1024);
         }
