@@ -57,9 +57,15 @@ python3.13 -m venv /tmp/vamos-venv
   `Certs` in an `ssl` folder, then (absolute paths, `--` before the binary):
   `vamos -C 68020 -m 14000 -H disable -s 256 -V AmiSSL:/x/ssl -V mylibs:/x/libs
   -a libs:mylibs: -- build/micropython -m 1024 samples/test_ssl.py`
-- Baseline of `tests/basics` at build 244: 555 pass, 6 skipped, 10 fail. The failures
-  are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`) and 3 output-only
-  differences (`builtin_help`, `exception_chain`, `weakref_callback_exception`).
+- Baseline of `tests/basics` at build 252 (tests of 1.29): 556 pass, 6 skipped, 14 fail.
+  The failures are 7 little-endian tests (`*_endian`, `struct1`, `bytes_compare3`), 4
+  output or path differences (`builtin_help`, `exception_chain`, `string_tstring_basic1`,
+  `weakref_callback_exception`), 2 tests that need `unittest` (`array_int_repr`,
+  `array_limits_intbig`) and `sys_path`. To compare two versions, run the same tests on
+  both binaries, one folder per process: the `vfs_posix*` tests of `extmod` create files.
+- vamos does not deliver Ctrl-C. To simulate it, start vamos from a Python script which
+  replaces `SignalMixin.set_signal` (signal seen at the Nth check) or a function of
+  `BsdSocketLibrary` (failure with the signal pending, as WinUAE does).
 
 ## Moving to a new MicroPython version
 
@@ -990,6 +996,11 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
   `socket_raise_io_error()` in modsocket.c which consumes the signal and raises
   `KeyboardInterrupt` directly.
 
+- **Ctrl-C lost or reported as an error** (FIXED in build 252): TLS calls and name lookups
+  raised `OSError`, and `sleep()` only scheduled `KeyboardInterrupt`, too late for a
+  `try/except` around it. Both now use `mp_amiga_raise_if_break()`. `main.c` also calls
+  `mp_handle_pending()` at the end of `-c`, of a `.mpy` file and of a REPL line.
+
 - **Inexact float powers** (`961 ** 0.5` gave 30.999998): opening
   mathieeesingbas/mathieeesingtrans.library (done by libnix at startup) sets the FPU to
   single precision (FPCR = 0x40) for the whole process, degrading double computations
@@ -1022,8 +1033,13 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 ## Known Limitations
 
 - Ctrl-C (KeyboardInterrupt) works during execution via MICROPY_VM_HOOK_POLL
-  polling SetSignal(SIGBREAKF_CTRL_C) every 64 bytecodes. time.sleep() is
-  interruptible in 100ms chunks via Delay().
+  polling SetSignal(SIGBREAKF_CTRL_C) every 64 bytecodes, and in blocking calls
+  (sleep, sockets, TLS, name lookups). It has no effect while a requester is open.
+- `str.find()` and `str` indexing walk through the string from its start at every call:
+  very slow in a loop on a large text. Search `bytes` instead, as
+  `samples/aminet_tools.py` does.
+- The prompts of the REPL are fixed (`sys.ps1` and `sys.ps2` have no effect), and it has
+  no raw mode: `main.c` has its own loop instead of `pyexec_friendly_repl()`.
 - `hashlib` only supports SHA256 (MD5/SHA1 require TLS library)
 - `hashlib.sha256().digest()` can only be called once (MicroPython limitation)
 
