@@ -129,8 +129,8 @@ static void ensure_amissl_init(void) {
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("Cannot open AmiSSL (6.1 or later is required)"));
     }
 
-    if (InitAmiSSL(AmiSSL_SocketBase, SocketBase,
-                   AmiSSL_ErrNoPtr, &amiga_errno_storage,
+    if (InitAmiSSL(AmiSSL_SocketBase, (ULONG)SocketBase,
+                   AmiSSL_ErrNoPtr, (ULONG)&amiga_errno_storage,
                    TAG_DONE) != 0) {
         CloseAmiSSL();
         CloseLibrary(AmiSSLMasterBase);

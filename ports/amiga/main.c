@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <stddef.h>
 #include "py/builtin.h"
 #include "py/mpstate.h"
@@ -401,9 +402,17 @@ int main(int argc, char **argv) {
     _exit(ret);
 }
 
+// Do not use gc_helper_collect_regs_and_stack(): it scans the stack from its array of
+// registers, but on m68k GCC saves the registers which a function uses below its local
+// variables. The caller's value of such a register was missed, and its object freed.
 void gc_collect(void) {
+    uint32_t regs[11];
+    void **sp;
     gc_collect_start();
-    gc_helper_collect_regs_and_stack();
+    __asm__ volatile ("movem.l %/d2-%/d7/%/a2-%/a6,%0" : "=m" (regs));
+    __asm__ volatile ("move.l %/sp,%0" : "=r" (sp));
+    gc_collect_root(sp, ((uintptr_t)MP_STATE_THREAD(stack_top) - (uintptr_t)sp) / sizeof(void *));
+    __asm__ volatile ("" : : "m" (regs)); // keep regs until here
     gc_collect_end();
 }
 

@@ -1,6 +1,7 @@
 // Port-specific time functions for AmigaOS.
 // Included by extmod/modtime.c via MICROPY_PY_TIME_INCLUDEFILE.
 
+#include <stdio.h>
 #include <time.h>
 #include <proto/locale.h>
 #include "shared/timeutils/timeutils.h"

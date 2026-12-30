@@ -2,7 +2,16 @@
 
 ## Build
 
-Cross-compiler: `/opt/amiga/bin/m68k-amigaos-gcc` (GCC 6.5.0b, bebbo toolchain).
+Cross-compiler: `/opt/amiga16/bin/m68k-amigaos-gcc` (GCC 16.2, from
+[AmigaPorts/m68k-amigaos-gcc](https://github.com/AmigaPorts/m68k-amigaos-gcc) v16.2-rc29).
+Up to build 254 it was GCC 6.5.0b (bebbo) in `/opt/amiga`, which still works with
+`gmake CROSS_COMPILE=/opt/amiga/bin/m68k-amigaos-`.
+
+To build the toolchain again (no package for Intel Macs, about 40 minutes and 10 GB): follow
+its `doc/build.md`, in a path without spaces and on a case-sensitive volume. These targets
+are enough: `make -j9 gcc binutils fd2pragma sfdc ndk libnix libgcc PREFIX=...`, then
+`make sdk-amissl`. The result can be moved to another folder. It needs the Homebrew
+packages `isl` and `zstd` to run.
 
 Prerequisites: mpy-cross must be compiled first (one-time):
 
@@ -31,8 +40,8 @@ Compiler flags:
 - `-O2`: standard optimization
 - `-fno-peephole2`: works around a GCC 6.5.0b miscompile (at `-O2` and `-Os`) that
   can merge an adjacent `clr.w` + `clr.l` into a single `clr.l`, leaving 2 bytes of a
-  zeroed local uninitialized, with no warning. Do not remove. It also holds for the
-  files built with `CSUPEROPT = -Os`. Prebuilt libraries (libnix, etc.) are not covered.
+  zeroed local uninitialized, with no warning. Not checked with GCC 16: kept as a
+  precaution, since all tests were run with it.
 - `-fdata-sections -ffunction-sections` + `-Wl,--gc-sections`: dead code elimination
 
 `gmake` does not rebuild objects when only the flags change: run
@@ -986,8 +995,8 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 - `gc.mem_free()` includes the memory which the heap can still take from AmigaOS
 - To look for a leak on the Amiga, compare `avail flush` before and after, in a Shell window
   without scroll bar: a console with a history keeps about 2 bytes per character printed
-- AmiSSL 6.2 does not release its lock on `AmiSSL:Certs` when a certificate is not there
-  (seen with vamos, `-l dos:info,lib:info`). Nothing to fix on our side
+- AmiSSL 6.2 leaves a lock on `AmiSSL:Certs` for each certificate it looks for, found or
+  not: `lstat()` in its `libcmt/stat.c` never calls `UnLock()`. Nothing to fix on our side
 - Available RAM checked before allocation; warning if >80% requested
 - Heap size and available RAM displayed in REPL banner
 - Stack: 128 KB via libnix (`long __stack = 131072`), with StackSwap fallback to 64 KB
@@ -1026,15 +1035,22 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 
 - **Memory corruption: absurd NameError, `qstr.c:198` assertion, crashes in `with` /
   `raise`** (FIXED): two 4-byte alignment bugs, both needing their own fix.
-  1. GCC reserves `(n + 2) & ~1` bytes for `alloca(n)`, so each Python function call
+  1. GCC 6.5 reserves `(n + 2) & ~1` bytes for `alloca(n)`, so each Python function call
      (`fun_bc_call`) moved the stack off 4-byte alignment. The VM keeps flags in the two
      low bits of its stack pointers, so they got corrupted. Fixed by the `alloca()`
-     macro in `mpconfigport.h`.
+     macro in `mpconfigport.h`. GCC 16 rounds normally, and there the same correction
+     would misalign the stack: `ALLOCA_EXTRA` depends on the compiler version.
   2. GCC aligns pointers to 2 bytes in structs and stack frames, but the GC only looked
      at 4-byte offsets and freed blocks still in use, notably when collecting during
      compilation. Fixed by `MICROPY_GC_SCAN_HALFWORDS` (`patches/gc_scan_halfwords.patch`).
   Never use `-malign-int`: it would change the layout of AmigaOS structures.
   Test: `samples/test_gc.py`.
+
+- **Live object freed because its pointer was in a register** (FIXED, build 255): on m68k,
+  GCC saves the registers which a function uses below its local variables, and
+  `gc_helper_collect_regs_and_stack()` scans the stack from a local array. It missed the
+  caller's `a5` with GCC 16 (`test_gc.py` failed) and `d2` with GCC 6.5 (no failure seen).
+  `gc_collect()` in `main.c` now saves the registers itself and scans from the stack pointer.
 
 - **Floats limited to 7 digits** (`16777217.0` gave `16777216.0`) (FIXED): floats now use
   `MICROPY_FLOAT_IMPL_DOUBLE`. Keep `MICROPY_FLOAT_FORMAT_IMPL_APPROX`: the default (EXACT)

@@ -170,15 +170,21 @@ typedef long mp_off_t;
 
 #define MP_SSIZE_MAX INT32_MAX
 
-// GCC 6.5.0b (m68k) reserves (n + 2) & ~1 bytes for alloca(n). For a multiple of 4
-// this moves the stack pointer off 4-byte alignment, on every Python function call
-// (see fun_bc_call). The VM needs 4-byte alignment: it stores flags in the two low
-// bits of its stack pointers, and object pointers must have bits 1:0 == 0.
-// Requesting 4k + 2 bytes keeps SP aligned; the rounding of the result is a safety net.
+// The VM needs a stack aligned to 4 bytes: it stores flags in the two low bits of its
+// stack pointers, and object pointers must have bits 1:0 == 0. alloca() is used on every
+// Python function call (see fun_bc_call), so it must keep the stack pointer aligned.
+// GCC 6.5.0b (m68k) reserves (n + 2) & ~1 bytes for alloca(n): ask for 4k + 2 to get
+// 4k + 4. GCC 16 reserves (n + 1) & ~1: ask for 4k. The rounding of the result is a
+// safety net.
 #include <alloca.h>
 #undef alloca
+#if __GNUC__ < 7
+#define ALLOCA_EXTRA 2
+#else
+#define ALLOCA_EXTRA 0
+#endif
 #define alloca(n) \
-    ((void *)(((uintptr_t)__builtin_alloca((((size_t)(n) + 3) & ~(size_t)3) + 2) + 3) & ~(uintptr_t)3))
+    ((void *)(((uintptr_t)__builtin_alloca((((size_t)(n) + 3) & ~(size_t)3) + ALLOCA_EXTRA) + 3) & ~(uintptr_t)3))
 
 #define MICROPY_HW_BOARD_NAME           "Amiga"
 #define MICROPY_HW_MCU_NAME             "M68020"

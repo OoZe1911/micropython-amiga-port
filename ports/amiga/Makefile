@@ -1,7 +1,7 @@
 include ../../py/mkenv.mk
 
 # Compiler and flags for AmigaOS m68k cross-compilation
-CROSS_COMPILE = /opt/amiga/bin/m68k-amigaos-
+CROSS_COMPILE ?= /opt/amiga16/bin/m68k-amigaos-
 
 QSTR_DEFS = qstrdefsport.h
 
@@ -17,9 +17,9 @@ INC += -I.
 INC += -I$(TOP)
 INC += -I$(BUILD)
 
-# -fno-peephole2: GCC 6.5.0b (bebbo) can wrongly merge an adjacent clr.w + clr.l
+# -fno-peephole2: GCC 6.5.0b (bebbo) could wrongly merge an adjacent clr.w + clr.l
 # into a single clr.l, leaving 2 bytes of a zeroed local uninitialized.
-# Also overrides the -Os of CSUPEROPT below. Do not remove.
+# Not checked with GCC 16: kept as a precaution, all tests were run with it.
 CFLAGS += $(INC) -Wall -std=c99 -noixemul -m68020 -O2 -fno-peephole2 $(COPT)
 CFLAGS += -fdata-sections -ffunction-sections
 CFLAGS += -Wno-error

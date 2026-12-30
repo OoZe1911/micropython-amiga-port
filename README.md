@@ -68,11 +68,10 @@ The Amiga binary executable can be found in [micropython](ports/amiga/build/micr
 
 ### Requirements
 
-- [bebbo's m68k-amigaos-gcc toolchain](https://franke.ms/git/bebbo/amiga-gcc)
-  installed at `/opt/amiga/`
+- [AmigaPorts' m68k-amigaos-gcc toolchain](https://github.com/AmigaPorts/m68k-amigaos-gcc)
+  (GCC 16.2), with its AmiSSL SDK (`make sdk-amissl`), installed at `/opt/amiga16/`.
+  For another folder: `gmake CROSS_COMPILE=/path/to/bin/m68k-amigaos-`
 - GNU Make (`gmake`)
-- [AmiSSL SDK](https://github.com/jens-maus/amissl)
-  installed in `/opt/amiga/m68k-amigaos/ndk-include` (.h files) and in `/opt/amiga/m68k-amigaos/lib` for `libamisslauto.a` and `libamisslstubs.a`
 
 ### Build
 
