@@ -108,8 +108,7 @@ True
 
 ## Known Limitations
 
-- `time.ticks_ms()` returns 0 (no high-resolution timer yet)
-- Ctrl-C (KeyboardInterrupt) works during execution with ~20ms latency
+- Ctrl-C has no effect while a requester is open: click a button
 - `hashlib` only supports SHA256 (MD5/SHA1 require TLS library)
 - Sockets are always blocking (no non-blocking mode)
 - No multithreading
