@@ -257,6 +257,16 @@ Run it with the default 128 KB heap.
 micropython samples/test_gc.py
 ```
 
+### test_heap.py — Check the growing heap
+
+Non-interactive, takes from a few seconds to a few minutes. Fills and empties the
+memory in several ways and checks that no data is lost. Prints `ALL OK` on success.
+Run it without `-m`, so that the heap has to grow.
+
+```
+micropython samples/test_heap.py
+```
+
 ### test_pow.py — Check the accuracy of float powers
 
 Non-interactive. Checks `x ** 0.5`, `math.pow()`, integer powers, decimal

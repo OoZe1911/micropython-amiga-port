@@ -130,6 +130,7 @@ awk 'NR==1 && !/^Short:/ {print "Short: must be the first line"}
 | `mphalport.h` | HAL: ticks and delay declarations, time_ns, raw/cooked mode switch, MP_HAL_RETRY_SYSCALL |
 | `main.c` | Entry point, FPU precision reset, custom REPL with readline, dynamic heap via AllocMem, -c/-m options, VFS mount, curdir save/restore |
 | `amiga_mphal.c` | Console I/O: raw mode Read(Input())/Write(Output()), CSI-to-ANSI translation, delays via usleep, ticks via the E-Clock |
+| `amiga_heap.c` | Memory of the Python heap: first block, growth, limits, release at exit |
 | `modamigaos.c` | Low-level `uos` C module (listdir, getcwd, chdir, mkdir, rmdir, remove, rename, stat, system, _stat_type) |
 | `modsocket.c` | BSD socket module (socket, connect, bind, send, recv, getaddrinfo) via libsocket/bsdsocket.library |
 | `modssl.c` | SSL/TLS module via AmiSSL (wrap_socket, custom BIO with saveds callbacks) |
@@ -272,8 +273,10 @@ micropython                          # launch interactive REPL
 micropython script.py                # execute a script
 micropython script.py arg1 arg2      # execute with sys.argv = ['script.py', 'arg1', 'arg2']
 micropython -c "print('hello')"      # execute inline code
-micropython -m 1024 script.py        # execute with 1024 KB heap
+micropython -m 1024 script.py        # start with a 1024 KB heap (it can still grow)
 micropython -m 512                   # launch REPL with 512 KB heap
+micropython -x 4096 script.py        # never use more than 4096 KB of heap
+micropython -m 512 -x 512 script.py  # heap of fixed size
 micropython script.mpy               # execute precompiled bytecode
 ```
 
@@ -968,9 +971,23 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
 
 ## Memory
 
-- GC heap: 128 KB default, configurable via `-m <kb>` (e.g. `-m 1024` for 1 MB)
-  Dynamic allocation via `AllocMem(heap_size, MEMF_ANY | MEMF_CLEAR)`,
-  freed by `FreeMem()` on exit and in crash handlers
+- GC heap: starts at 128 KB, or `-m <kb>`, in one block. When it is full, the GC asks
+  `amiga_heap.c` for another block, aiming to double the total each time
+  (`MICROPY_GC_SPLIT_HEAP_AUTO`; set it to 0 in `mpconfigport.h` for a fixed heap)
+  - Maximum: `-x <kb>`, all blocks included. Default: half of the memory free at startup,
+    64 MB at most. It is never below `-m`
+  - 512 KB are always left free, and the heap grows in Fast memory only if there is some
+  - A block is given back as soon as a collection finds it empty, except the first one
+  - One object must fit in one block: `-m` still helps for very large ones, and is faster
+    when the need is known, as each growth comes after a full collection
+- AmigaOS does not take memory back when a program ends. All blocks are in a list, freed by
+  `amiga_heap_close()` at exit and in the crash handlers. Call `amiga_heap_closing()` before
+  the last `gc_sweep_all()`: ARexx and AmiSSL are closed after it
+- `gc.mem_free()` includes the memory which the heap can still take from AmigaOS
+- To look for a leak on the Amiga, compare `avail flush` before and after, in a Shell window
+  without scroll bar: a console with a history keeps about 2 bytes per character printed
+- AmiSSL 6.2 does not release its lock on `AmiSSL:Certs` when a certificate is not there
+  (seen with vamos, `-l dos:info,lib:info`). Nothing to fix on our side
 - Available RAM checked before allocation; warning if >80% requested
 - Heap size and available RAM displayed in REPL banner
 - Stack: 128 KB via libnix (`long __stack = 131072`), with StackSwap fallback to 64 KB
@@ -1029,6 +1046,9 @@ Console is restored to cooked mode in crash handlers (`nlr_jump_fail`,
   Makefile now builds `lib/libm_dbl/pow.c`, which replaces it. vamos uses the `pow()` of
   the host for that library, so it cannot show this kind of bug: check math library
   results in WinUAE. Test: `samples/test_pow.py`.
+
+- **Growing heap: live object freed, `MemoryError` for a large object** (FIXED): two bugs of
+  the official `py/gc.c`, see `patches/gc_split_heap.patch`. Test: `samples/test_heap.py`.
 
 ## Known Limitations
 

@@ -37,6 +37,14 @@
 #define MICROPY_QSTR_BYTES_IN_HASH      (2)
 #define MICROPY_HEAP_SIZE               (128 * 1024) // 128 KB
 
+// The heap grows when it is full: see amiga_heap.c. Set to 0 for a heap of fixed size.
+#define MICROPY_GC_SPLIT_HEAP_AUTO      (1)
+#define MICROPY_GC_SPLIT_HEAP           (MICROPY_GC_SPLIT_HEAP_AUTO)
+void *amiga_heap_alloc(size_t size);
+void amiga_heap_free(void *ptr);
+#define MP_PLAT_ALLOC_HEAP(size)        amiga_heap_alloc(size)
+#define MP_PLAT_FREE_HEAP(ptr)          amiga_heap_free(ptr)
+
 // --- Features NOT available on AmigaOS ---
 
 // No native code emitters (not m68k)

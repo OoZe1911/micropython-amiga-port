@@ -67,6 +67,30 @@ cd ../..   # from ports/amiga/ to repo root
 git apply ports/amiga/patches/gc_scan_halfwords.patch
 ```
 
+## gc_split_heap.patch
+
+Two fixes in `py/gc.c` for `MICROPY_GC_SPLIT_HEAP_AUTO`, the option behind the growing
+heap. Both problems are in the official MicroPython 1.29.
+
+### Why this patch is needed
+
+1. After a collection, an area was given back to the system if its last used block was
+   number 0. This is also the case when block 0 is the only one in use: a live object was
+   freed, and AmigaOS could give its memory to another program.
+2. The size of a new area did not count the table of the weak references: a large object
+   could raise `MemoryError` with plenty of free memory.
+
+Test: `samples/test_heap.py`.
+
+### How to apply
+
+After `gc_scan_halfwords.patch`:
+
+```sh
+cd ../..   # from ports/amiga/ to repo root
+git apply ports/amiga/patches/gc_split_heap.patch
+```
+
 ## str_encodings.patch
 
 Adds the `MICROPY_PY_BUILTINS_STR_LATIN1` option (`py/mpconfig.h`, off by default), used

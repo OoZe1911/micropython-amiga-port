@@ -32,6 +32,7 @@ CSUPEROPT = -Os
 SRC_C = \
 	main.c \
 	amiga_mphal.c \
+	amiga_heap.c \
 	modamigaos.c \
 	modsocket.c \
 	modssl.c \

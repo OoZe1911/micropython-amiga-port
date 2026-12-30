@@ -22,6 +22,8 @@
 #include "genhdr/mpversion.h"
 #include "genhdr/amigaversion.h"
 
+#include "amiga_heap.h"
+
 #include <proto/dos.h>
 #include <proto/exec.h>
 
@@ -82,7 +84,16 @@ static void reset_fpcr(void) {
 static char *stack_top;
 static char *heap = NULL;
 static unsigned long heap_size = MICROPY_HEAP_SIZE;
+static unsigned long heap_max = 0; // 0: default maximum
 BPTR original_dir = 0;
+
+// Go back to the shell's current directory. os.chdir() leaves a lock of its own.
+static void restore_dir(void) {
+    BPTR dir = CurrentDir(original_dir);
+    if (dir != original_dir) {
+        UnLock(dir);
+    }
+}
 
 // quit() and exit() builtins — raise SystemExit
 static mp_obj_t mp_builtin_quit(size_t n_args, const mp_obj_t *args) {
@@ -99,8 +110,13 @@ MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_builtin_exit_obj, 0, 1, mp_builtin_quit);
 static void do_repl(void) {
     mp_hal_stdout_tx_str("MicroPython v" MICROPY_VERSION_STRING " on " AMIGA_BUILD_TIMESTAMP
         " build " AMIGA_BUILD_NUM "; " MICROPY_HW_BOARD_NAME " with " MICROPY_HW_MCU_NAME "\r\n");
+    #if MICROPY_GC_SPLIT_HEAP_AUTO
+    printf("Heap: %luKB, up to %luKB (available: %luKB)\r\n", heap_size / 1024,
+        (unsigned long)amiga_heap_max() / 1024, (unsigned long)AvailMem(MEMF_ANY) / 1024);
+    #else
     printf("Heap: %luKB (available: %luKB)\r\n",
            heap_size / 1024, (unsigned long)AvailMem(MEMF_ANY) / 1024);
+    #endif
     mp_hal_stdout_tx_str("Use Ctrl-D to exit, Ctrl-E for paste mode\r\n");
     mp_hal_stdout_tx_str("Type \"help()\" for more information.\r\n");
 
@@ -252,6 +268,15 @@ static int do_file(const char *filename) {
     return ret == 0 ? 1 : 0; // pyexec_file returns 1 on success
 }
 
+// Convert a size in KB given on the command line to bytes. Returns 0 if it is not valid.
+static unsigned long parse_kb(const char *str) {
+    long kb = atol(str);
+    if (kb <= 0) {
+        return 0;
+    }
+    return (unsigned long)MIN(kb, 0x7fffffff / 1024) * 1024;
+}
+
 // Initialise the VM and populate sys.argv.
 static void vm_init(int argc, char **argv) {
     if (heap == NULL) {
@@ -260,7 +285,7 @@ static void vm_init(int argc, char **argv) {
             printf("Warning: requesting %luKB but only %luKB available\n",
                    heap_size / 1024, avail / 1024);
         }
-        heap = (char *)AllocMem(heap_size, MEMF_ANY | MEMF_CLEAR);
+        heap = (char *)amiga_heap_open(heap_size, heap_max);
         if (heap == NULL) {
             printf("Error: cannot allocate %luKB heap\n", heap_size / 1024);
             _exit(1);
@@ -307,11 +332,15 @@ int main(int argc, char **argv) {
     original_dir = CurrentDir(0);
     CurrentDir(original_dir);
 
-    // Parse -m <size_kb> option (must be first)
-    if (argc >= 3 && strcmp(argv[1], "-m") == 0) {
-        heap_size = (unsigned long)atol(argv[2]) * 1024;
-        if (heap_size == 0) {
-            heap_size = MICROPY_HEAP_SIZE;
+    // Parse -m <size_kb> (heap at startup) and -x <size_kb> (maximum). Must come first.
+    while (argc >= 3 && (strcmp(argv[1], "-m") == 0 || strcmp(argv[1], "-x") == 0)) {
+        unsigned long size = parse_kb(argv[2]);
+        if (size == 0) {
+            printf("Warning: %s %s ignored, a size in KB is expected\n", argv[1], argv[2]);
+        } else if (argv[1][1] == 'm') {
+            heap_size = size;
+        } else {
+            heap_max = size;
         }
         argc -= 2;
         argv += 2;
@@ -321,6 +350,7 @@ int main(int argc, char **argv) {
     if (argc >= 3 && strcmp(argv[1], "-c") == 0) {
         vm_init(argc - 1, argv + 1); // sys.argv = ['-c', ...]  skipping the code string
         ret = do_str(argv[2]);
+        amiga_heap_closing();
         gc_sweep_all();
         mp_deinit();
     } else if (argc > 1) {
@@ -343,11 +373,13 @@ int main(int argc, char **argv) {
             }
         }
         ret = do_file(argv[1]);
+        amiga_heap_closing();
         gc_sweep_all();
         mp_deinit();
     } else {
         vm_init(argc, argv);
         do_repl();
+        amiga_heap_closing();
         gc_sweep_all();
         mp_deinit();
     }
@@ -358,12 +390,9 @@ int main(int argc, char **argv) {
     extern void mod_arexx_deinit(void);
     mod_arexx_deinit();
 
-    if (heap != NULL) {
-        FreeMem(heap, heap_size);
-        heap = NULL;
-    }
+    amiga_heap_close();
 
-    CurrentDir(original_dir);
+    restore_dir();
 
     // Restore original stack and free our 64KB allocation.
     // _exit() is lightweight (no libamisslauto destructors) so the
@@ -392,11 +421,8 @@ void nlr_jump_fail(void *val) {
     amissl_cleanup();
     extern void mod_arexx_deinit(void);
     mod_arexx_deinit();
-    if (heap != NULL) {
-        FreeMem(heap, heap_size);
-        heap = NULL;
-    }
-    CurrentDir(original_dir);
+    amiga_heap_close();
+    restore_dir();
     _exit(1);
 }
 
@@ -409,11 +435,8 @@ void __assert_func(const char *file, int line, const char *func, const char *exp
     amissl_cleanup();
     extern void mod_arexx_deinit(void);
     mod_arexx_deinit();
-    if (heap != NULL) {
-        FreeMem(heap, heap_size);
-        heap = NULL;
-    }
-    CurrentDir(original_dir);
+    amiga_heap_close();
+    restore_dir();
     _exit(1);
 }
 #endif

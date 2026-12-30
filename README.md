@@ -24,7 +24,8 @@ The Amiga binary executable can be found in [micropython](ports/amiga/build/micr
 - **Interactive REPL** with readline support (cursor keys, command history)
 - **Script execution**: `micropython script.py [args...]`
 - **Inline execution**: `micropython -c "print('hello')"`
-- **Configurable heap**: `micropython -m 1024` for 1 MB heap (default 128 KB)
+- **Growing heap**: starts at 128 KB and takes more memory when needed.
+  `-m 1024` starts with 1 MB, `-x 4096` never goes above 4 MB
 - **File I/O**: full `open()`/`read()`/`write()`/`close()` via VFS_POSIX
 - **Precompiled modules**: import and execute `.mpy` bytecode files (compiled with `mpy-cross`)
 - **AmigaOS filesystem**: `os.listdir`, `os.getcwd`, `os.chdir`, `os.mkdir`,
@@ -88,7 +89,8 @@ The binary `build/micropython` is ready to copy to your Amiga.
 micropython                          ; interactive REPL
 micropython script.py                ; run a script
 micropython -c "print(2**32)"        ; run inline code
-micropython -m 512 script.py         ; run with 512 KB heap
+micropython -m 512 script.py         ; start with a 512 KB heap
+micropython -x 4096 script.py        ; never use more than 4 MB of heap
 ```
 
 ## AmigaOS Path Conventions

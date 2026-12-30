@@ -299,10 +299,10 @@ static bool gc_try_add_heap(size_t failed_alloc) {
     // the additional metadata overheads as calculated in gc_setup_area().
     //
     // Rather than reproduce all of that logic here, we approximate that adding
-    // (13/512) is enough overhead for sufficiently large heap areas (the
-    // overhead converges to 3/128, but there's some fixed overhead and some
-    // rounding up of partial block sizes).
-    size_t needed = failed_alloc + MAX(2048, failed_alloc * 13 / 512);
+    // (1/30) is enough overhead for sufficiently large heap areas (with the
+    // finaliser and weakref tables the overhead converges to 1/32, but there's
+    // some fixed overhead and some rounding up of partial block sizes).
+    size_t needed = failed_alloc + MAX(2048, failed_alloc / 30);
 
     size_t avail = gc_get_max_new_split();
 
@@ -727,6 +727,10 @@ static void gc_sweep_free_blocks(void) {
 
     for (mp_state_mem_area_t *area = &MP_STATE_MEM(area); area != NULL; area = NEXT_AREA(area)) {
         size_t last_used_block = 0;
+        #if MICROPY_GC_SPLIT_HEAP_AUTO
+        // last_used_block is also 0 if only the first block of the area is in use.
+        bool area_in_use = false;
+        #endif
         assert(area->gc_last_used_block <= area->gc_alloc_table_byte_len * BLOCKS_PER_ATB);
 
         for (size_t block = 0; block <= area->gc_last_used_block; block++) {
@@ -755,6 +759,9 @@ static void gc_sweep_free_blocks(void) {
                 case AT_MARK:
                     ATB_MARK_TO_HEAD(area, block);
                     free_tail = 0;
+                    #if MICROPY_GC_SPLIT_HEAP_AUTO
+                    area_in_use = true;
+                    #endif
                     last_used_block = block;
                     break;
             }
@@ -764,7 +771,7 @@ static void gc_sweep_free_blocks(void) {
 
         #if MICROPY_GC_SPLIT_HEAP_AUTO
         // Free any empty area, aside from the first one
-        if (last_used_block == 0 && prev_area != NULL) {
+        if (!area_in_use && prev_area != NULL) {
             DEBUG_printf("gc_sweep_free_blocks free empty area %p\n", area);
             NEXT_AREA(prev_area) = NEXT_AREA(area);
             MP_PLAT_FREE_HEAP(area);
