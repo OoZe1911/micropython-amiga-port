@@ -552,6 +552,7 @@ def handle_request(client, addr, mode, root, single_file_name):
 def usage():
     print("Usage: webserver.py <port> <path>")
     print("  <path> may be a directory (browsable) or a single file.")
+    print("Example: webserver.py 8080 DH0:Work")
 
 
 def main():

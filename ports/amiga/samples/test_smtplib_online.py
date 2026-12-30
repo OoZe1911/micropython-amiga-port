@@ -14,8 +14,8 @@
 #   A) SMTP() + ehlo() + starttls() + login() + send_message()  (port 587)
 #   B) SMTP_SSL() + login() + send_message()                    (port 465)
 #
-# Run with the larger heap recommended for TLS handshakes:
-#     micropython -m 1024 samples/test_smtplib_online.py [A|B]
+# Run with:
+#     micropython samples/test_smtplib_online.py [A|B]
 
 import os
 import sys

@@ -1,7 +1,7 @@
 # Test of the certificate verification done by the ssl module (modssl.c).
 #
 # Needs a network connection, AmiSSL 6.1 or later and a correct Amiga clock:
-#     micropython -m 1024 samples/test_ssl.py
+#     micropython samples/test_ssl.py
 #
 # badssl.com provides sites with deliberately invalid certificates.
 

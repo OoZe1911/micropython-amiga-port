@@ -18,8 +18,7 @@
 #           full on its own screen.
 #   -h      Help
 #
-# Requires http_util.py in the same directory, and a 1 MB heap (-m 1024):
-# the page of recent packages is about 250 KB.
+# Requires http_util.py in the same directory.
 #
 # Author: written for Fabrice's MicroPython Amiga port (build 230+).
 #
@@ -748,7 +747,7 @@ def date_offset_str(offset_days):
 def print_fetch_error(what, e):
     print("Error fetching %s: %s" % (what, e))
     if isinstance(e, MemoryError):
-        print("Try a larger heap: micropython -m 1024 aminet_tools.py")
+        print("Not enough memory: close other programs, or raise the limit with -x")
 
 
 def cmd_recent_day(offset, width):

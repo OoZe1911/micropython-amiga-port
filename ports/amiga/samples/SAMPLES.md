@@ -16,9 +16,7 @@ micropython samples/wget.py https://micropython.org/ -O index.html
 ```
 
 Demonstrates: `socket`, `ssl`, low-level HTTP/1.1 protocol, buffered stream
-reading over BSD sockets. Runs fine with the default 128 KB heap for HTTP.
-HTTPS uses more memory due to the TLS handshake — if you hit memory errors,
-relaunch with `-m 256` or higher.
+reading over BSD sockets.
 
 ### webserver.py — Single-threaded HTTP file server
 
@@ -29,17 +27,14 @@ listings are streamed to keep memory usage low, and common MIME types are
 recognized so HTML/text/images render inline while binaries trigger a download.
 
 ```
-micropython -m 4096 samples/webserver.py 8080 DH0:Work/site
-micropython -m 4096 samples/webserver.py 8080 DH0:doc/manual.html
+micropython samples/webserver.py 8080 DH0:Work/site
+micropython samples/webserver.py 8080 DH0:doc/manual.html
 ```
 
 Then open `http://<your-amiga-ip>:8080/` from any browser on the network.
 
 Demonstrates: `socket` server-side, HTTP request parsing, streaming responses,
 URL encoding/decoding, MIME type detection, AmigaOS path handling.
-**A larger heap is required** (`-m 4096` recommended) because each request
-allocates buffers and the GC needs headroom to keep up with concurrent
-browser connections.
 
 ### launch_ibrowse.py — Drive IBrowse via ARexx
 
@@ -53,7 +48,7 @@ micropython samples/launch_ibrowse.py Work:IBrowse/IBrowse
 
 Demonstrates: the `arexx` module (`arexx.exists()`, `arexx.Port()`, `.send()`),
 launching external programs with `os.system()` and `Run >NIL:`, polling
-patterns. Runs fine with the default heap — no `-m` needed.
+patterns.
 
 ### arexx_IBrowse.py — Use an ARexx port, step by step
 
@@ -93,9 +88,9 @@ line numbers on both sides, and a paginated reader. Implements the classic
 LCS (Longest Common Subsequence) algorithm via dynamic programming.
 
 ```
-micropython -m 4096 samples/diff_view.py file1.txt file2.txt
-micropython -m 4096 samples/diff_view.py -w 132 file1.py file2.py
-micropython -m 4096 samples/diff_view.py -w 160 -l 30 a.txt b.txt
+micropython samples/diff_view.py file1.txt file2.txt
+micropython samples/diff_view.py -w 132 file1.py file2.py
+micropython samples/diff_view.py -w 160 -l 30 a.txt b.txt
 ```
 
 Navigation inside the viewer: `Enter` for next page, `b`+`Enter` to go back,
@@ -104,10 +99,10 @@ Navigation inside the viewer: `Enter` for next page, `b`+`Enter` to go back,
 
 Demonstrates: dynamic programming, ANSI escape codes on the AmigaOS shell,
 text layout, interactive paging.
-**A larger heap is required** (`-m 4096` strongly recommended) because the
-LCS table grows as N×M where N and M are the line counts of the two files.
-For files of a few hundred lines this comfortably fits; for very large files
-you may need `-m 8192` or more.
+The LCS table takes about 4×N×M bytes, where N and M are the line counts of the
+two files: 360 KB for 300 lines, but 16 MB for 2000 lines. If a large comparison
+ends with a `MemoryError` and the Amiga has more memory, raise the maximum with
+`-x` (in KB), for example `-x 20000`.
 
 ### chat_claude.py — Talk to Claude from your Amiga shell
 
@@ -121,9 +116,9 @@ scripts and getting them straight onto your disk.
 
 ```
 setenv ANTHROPIC_API_KEY sk-ant-...
-micropython -m 512 samples/chat_claude.py
-micropython -m 512 samples/chat_claude.py -m claude-sonnet-4-6
-micropython -m 512 samples/chat_claude.py -k sk-ant-... -s "You are a helpful AmigaOS expert."
+micropython samples/chat_claude.py
+micropython samples/chat_claude.py -m claude-sonnet-4-6
+micropython samples/chat_claude.py -k sk-ant-... -s "You are a helpful AmigaOS expert."
 ```
 
 Options: `-k` to pass the API key inline (overrides the environment variable),
@@ -149,9 +144,8 @@ of a cent per exchange.
 
 Demonstrates: `urequests` HTTPS POST with JSON payload, the Anthropic Messages
 API protocol, multi-turn conversation state management, parsing fenced code
-blocks, environment variable access via `os.getenv()`. A modest heap bump
-(`-m 512`) is recommended because the conversation history grows with each
-turn and the JSON payload is sent in full on every request.
+blocks, environment variable access via `os.getenv()`. The memory used
+grows with the conversation, because the whole history is sent on every request.
 
 ### aminet_tools.py — Interactive Aminet browser
 
@@ -163,11 +157,11 @@ hanging-indent wrapping tuned to the terminal width. Search mode is
 interactive with pagination and direct download from the result list.
 
 ```
-micropython -m 1024 samples/aminet_tools.py              ; today's recent uploads
-micropython -m 1024 samples/aminet_tools.py -2           ; uploads from 2 days ago
-micropython -m 1024 samples/aminet_tools.py -all         ; all 14 days, grouped
-micropython -m 1024 samples/aminet_tools.py "mui"        ; search for "mui"
-micropython -m 1024 samples/aminet_tools.py -- "-lha"    ; query starts with "-"
+micropython samples/aminet_tools.py              ; today's recent uploads
+micropython samples/aminet_tools.py -2           ; uploads from 2 days ago
+micropython samples/aminet_tools.py -all         ; all 14 days, grouped
+micropython samples/aminet_tools.py "mui"        ; search for "mui"
+micropython samples/aminet_tools.py -- "-lha"    ; query starts with "-"
 ```
 
 Options: `-N` (0..14) shows uploads from N days ago; `-all` dumps every day
@@ -189,8 +183,8 @@ progress bar, and `wrap_text()` used by the table renderer).
 Demonstrates: `socket` HTTP/1.1 client over `http_util`, lightweight HTML
 parsing without `re` (tag stripping, entity decoding, `<tr>`/`<td>`
 extraction), multi-column text layout with priority-based shrinking,
-paginated interactive UI built on `input()`. A larger heap is
-required (`-m 1024`): the page of recent packages is about 250 KB.
+paginated interactive UI built on `input()`. The page of recent packages is
+about 250 KB: starting with `-m 1024` makes it a bit faster.
 
 ### test_message.py, test_auto_request.py, test_easyrequest.py — Exercise the requesters
 
@@ -251,7 +245,7 @@ micropython samples/test_encodings.py
 
 Non-interactive. Forces very frequent collections, including during compilation,
 and checks `with` / `raise` at various call depths. Prints `ALL OK` on success.
-Run it with the default 128 KB heap.
+Run it without `-m`.
 
 ```
 micropython samples/test_gc.py
@@ -283,7 +277,7 @@ to badssl.com, whose certificates are deliberately invalid, and checks that the 
 are refused.
 
 ```
-micropython -m 1024 samples/test_ssl.py
+micropython samples/test_ssl.py
 ```
 
 ### test_ticks.py — Check the high-resolution clock
@@ -314,7 +308,7 @@ micropython samples/test_smtplib_offline.py
 Demonstrates: `email.utils`, `email.header.Header` (RFC 2047 encoded
 words), `email.message.Message` mapping interface, `MIMEText` /
 `MIMEMultipart` / `MIMEApplication` composition, `as_string()`
-serialization with CRLF line endings. Default 128 KB heap is plenty.
+serialization with CRLF line endings.
 
 ### test_smtplib_online.py — Send a real email over SMTP
 
@@ -327,9 +321,9 @@ Network test that actually delivers a message through `smtp.gmail.com`
   first byte
 
 ```
-micropython -m 1024 samples/test_smtplib_online.py A      ; STARTTLS:587
-micropython -m 1024 samples/test_smtplib_online.py B      ; SMTP_SSL:465
-micropython -m 1024 samples/test_smtplib_online.py BOTH   ; both
+micropython samples/test_smtplib_online.py A      ; STARTTLS:587
+micropython samples/test_smtplib_online.py B      ; SMTP_SSL:465
+micropython samples/test_smtplib_online.py BOTH   ; both
 ```
 
 Credentials are read from `mail_credentials.txt` in the current
@@ -352,10 +346,6 @@ QUIT) is printed line by line. The composed message has an UTF-8
 body with French accents and a `€` symbol (outside Latin-1) to
 verify the full Unicode range survives the pipeline, plus a small
 binary attachment to exercise base64 encoding end-to-end.
-
-**A larger heap is required** (`-m 1024` minimum) for the TLS
-handshake. If you hit `MemoryError` during handshake, bump to
-`-m 2048`. The body itself is small and does not need extra heap.
 
 Demonstrates: `smtplib` (both STARTTLS and SMTP_SSL paths),
 `AUTH PLAIN`, ESMTP capability parsing, EHLO refresh after STARTTLS
